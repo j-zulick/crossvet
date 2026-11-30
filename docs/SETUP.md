@@ -5,14 +5,14 @@
 Crossvet installs from GitHub (there is no PyPI package). With [uv](https://docs.astral.sh/uv/):
 
 ```bash
-uv tool install "git+https://github.com/j-zulick/crossvet@v3.6.1"
+uv tool install "git+https://github.com/j-zulick/crossvet@v3.6.2"
 ```
 
-`pip install "git+https://github.com/j-zulick/crossvet@v3.6.1"` works in a virtual environment too. Python 3.11 to 3.13. Three dependencies: httpx, the MCP Python SDK (1.x or 2.x) and python-dotenv.
+`pip install "git+https://github.com/j-zulick/crossvet@v3.6.2"` works in a virtual environment too. Python 3.11 to 3.13. Three dependencies: httpx, the MCP Python SDK (1.x or 2.x) and python-dotenv.
 
 ## Keys
 
-Put the keys you have in `~/.config/crossvet/.env` (copy [`.env.example`](../.env.example)), or export them in your shell. One provider is enough. Crossvet reads `./.env` first, then `~/.config/crossvet/.env`; a variable already set in the environment wins. Keeping them in `~/.config/crossvet/.env` means `crossvet mcp` finds them whichever folder an app starts it in. Crossvet never prints a key.
+Put the keys you have in `~/.config/crossvet/.env`, one per line (`ANTHROPIC_API_KEY=...`, `OPENAI_API_KEY=...`; every variable is listed in [`.env.example`](../.env.example), which is in the repository, not in the installed tool), or export them in your shell. One provider is enough. Crossvet reads `./.env` first, then `~/.config/crossvet/.env`; a variable already set in the environment wins. Keeping them in `~/.config/crossvet/.env` means `crossvet mcp` finds them whichever folder an app starts it in. Crossvet never prints a key.
 
 ## First run
 

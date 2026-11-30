@@ -4,6 +4,17 @@ All notable changes to Crossvet. Versions follow [Semantic Versioning](https://s
 
 ## [Unreleased]
 
+## [3.6.2] - 2026-11-30
+
+The README leads with one chat and any model; routing and evaluation get their own guide. No code changes.
+
+### Changed
+- README: opens with a real two-vendor conversation (`crossvet chat`, `/model`, `/cost`), then a quick start and "your first two-model chat" steps, then the apps. Routing, review, scoring and benchmarks moved to the new guide, with one review example left in the README.
+- Quick start: the keys file is created with `touch` and filled by hand. It used to copy `.env.example`, which exists in a clone but not after `uv tool install`, so the step failed from a clean install. `docs/SETUP.md` says the same.
+
+### Added
+- [docs/ROUTING-AND-EVALUATION.md](docs/ROUTING-AND-EVALUATION.md): `auto` and `/why`, second-vendor review against a diff, the benchmark results, ratings, judging, routing from scores and reports, with the live checks for each.
+
 ## [3.6.1] - 2026-11-27
 
 `crossvet sync` works with Langfuse v4 again.
