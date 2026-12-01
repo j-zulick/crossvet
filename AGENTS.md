@@ -37,8 +37,28 @@ uv run crossvet doctor                             # check keys and settings wit
 
 ## Rules
 - Never read, print or commit `.env` or any key. `.env.example` lists every variable with an empty value.
-- A claim in the README, a release note or a doc must match the code and the tests in the same commit. Results are published only from real runs, with date, model ids and cost (`docs/live-runs/`). No made-up examples.
 - Guards and decisions that decide outcomes (caps, refused accounts, limits, routing, escalation, verdicts) stay in code.
 - A new design choice gets an entry in `docs/DESIGN-DECISIONS.md` (context, decision, cost).
 - A new setting goes in `.env.example` or `crossvet.example.toml`, in `docs/CHAT.md`, and in a test. `docs/STABILITY.md` lists what stays compatible across 3.x; a test checks it.
 - The built-in model table (`config.KNOWN`) changes only with a live run of the new model and its list price, dated.
+
+## Publication and release
+
+- Check the default branch, relevant PRs, tags, releases, assets, and workflow
+  triggers before publishing. Continue matching work. If the requested result
+  already exists, verify it and report the existing URL.
+- Keep documentation-only changes on the default branch through the normal
+  review process. Create a release when requested or when distribution requires
+  one. A version change in `pyproject.toml` on `main` triggers the release workflow.
+  Preserve published tags. If a write times out, inspect the remote state before
+  retrying.
+- Run this repository's required checks on the candidate being delivered.
+  Verify the actual user path. Open the rendered docs or demo, or download
+  and run the published asset when the task includes a release.
+- Lead public examples with the user, their decision, and a working result.
+  Label fixtures, recorded observations, and measured outcomes. Link evidence
+  for claims, preserve upstream credit, and review public files and assets
+  for confidential material and credentials. README, release note, and documentation
+  claims must match the code and tests at the same commit. Report results only
+  from real runs, with date, model IDs, and cost (`docs/live-runs/`). Use genuine
+  examples.
