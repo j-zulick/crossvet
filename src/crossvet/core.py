@@ -74,6 +74,11 @@ Relayer = Callable[[str, dict[str, Any], dict[str, Any]], tuple[dict[str, Any], 
 RelayStreamer = Callable[[str, dict[str, Any], dict[str, Any]], Iterator["dict[str, Any] | Reply"]]
 
 
+def usd(amount: float) -> str:
+    """Dollars with cents, or four decimals under ten cents, so a small cap and estimate never print the same."""
+    return f"${amount:.2f}" if amount >= 0.10 else f"${amount:.4f}"
+
+
 def estimate_tokens(text: str) -> int:
     """Rough token count for ``text``."""
     return len(text) // CHARS_PER_TOKEN + 1
@@ -133,8 +138,8 @@ class Crossvet:
         if cfg.max_usd_per_call > 0:
             worst = cfg.cost(model, estimate_tokens(prompt_text), cfg.max_output_tokens)
             if worst is not None and worst > cfg.max_usd_per_call:
-                raise BudgetExceeded(f"{model} could cost up to ${worst:.2f} for this request, above the "
-                                     f"${cfg.max_usd_per_call:.2f} per-call cap ([limits] max_usd_per_call)")
+                raise BudgetExceeded(f"{model} could cost up to {usd(worst)} for this request, above the "
+                                     f"{usd(cfg.max_usd_per_call)} per-call cap ([limits] max_usd_per_call)")
 
     def _refusal(self, model: str) -> None:
         self.refused.add(providers.split(model)[0])

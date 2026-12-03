@@ -99,3 +99,9 @@ Each entry: the context, the decision, and what it costs.
 **Context.** A handoff was a child of the Crossvet process: a restart of the server or the MCP server lost it, nobody could watch it or take it over, and it had 15 minutes.
 **Decision.** `[handoff] runner = "herdr"` starts the same command with `hc run --bg`, still without a shell, and keeps the terminal's address in the lab file. Crossvet holds no thread for it: `handoff status`, `result` and `stop` ask Herdr (`hc get`, `read`, `kill`) and write the outcome to the lab file once. The exit code decides done or failed, in code. `builtin` stays the default, and the lab file's schema does not change.
 **Cost.** The time limit is enforced when someone asks for the status, not by a timer. The result is the terminal's screen and history (wrapped at the terminal's width, at most 5,000 lines), not the raw output. Herdr is young (0.1.x) and its JSON may change; the live check in `tests/live/test_herdr_live.py` is how a change shows up.
+
+## 20. The keyless demo replays a labeled recording through the real code
+**Context.** An evaluator without keys, or without two vendors' keys, can't see the handoff, and a screenshot proves nothing. A mock that skips Crossvet's own code would show nothing either.
+**Decision.** `crossvet demo` replaces only the vendor call. The answers and token counts are copied from a published live run and labeled as a recording on the first line. The thread, prices, `/cost` and the per-call cap are Crossvet's own code, and the recorded models check what they are sent, so the demo fails if the second model doesn't get the first answer or the cap doesn't stop a call. It uses an in-memory log and makes no network call.
+**Cost.** The recording shows one past run; it says nothing about today's models. The answers come from the printed output, not the raw API bytes, so provider parsing isn't exercised (the unit tests' recorded replies cover that).
+

@@ -293,7 +293,8 @@ Keys come from the environment, `./.env` or `~/.config/crossvet/.env` (the envir
 | `crossvet serve [--host --port]` | The OpenAI-compatible server only |
 | `crossvet mcp [--http]` | The MCP server |
 | `crossvet init [--path P] [--force]` | Write a settings file from your keys |
-| `crossvet doctor` | Check keys, settings and the log, and say whether Herdr's `hc` is installed; never calls a model |
+| `crossvet doctor` | Check keys, settings and where your chat history is kept, and say whether Herdr's `hc` is installed; never calls a model |
+| `crossvet demo` | Replay a recorded two-vendor chat offline (no keys, nothing billed) and check the handoff, prices and spend cap |
 | `crossvet route [-m auto\|crossvet/SLOT\|crossvet/GOAL] TEXT` | Which model auto would choose, and why; calls nothing |
 | `crossvet why` | The latest decision auto made, with each attempt |
 | `crossvet rate good\|bad [NOTE] [--turn N]` | Rate an answer (the latest by default) |
