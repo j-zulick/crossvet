@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sys
+from types import SimpleNamespace
 
 import pytest
 
@@ -88,10 +89,18 @@ def test_a_running_herdr_handoff_shows_its_status_and_survives_a_new_crossvet(he
     assert handoff.sync(again, hid) is False
 
 
-def test_a_herdr_handoff_past_its_limit_is_ended_and_one_can_be_stopped(cv, herdr, tmp_path):
+def test_a_herdr_handoff_past_its_limit_is_ended_and_one_can_be_stopped(cv, herdr, tmp_path, monkeypatch):
     (herdr / "hc-mode").write_text("live")
-    late = handoff.submit(cv.lab, "claude-code", "slow", str(tmp_path), timeout=0.0001, runner="herdr")
-    assert "timed out" in handoff.describe(cv.lab, late) and ["kill", "--json", "t1"] in calls(herdr)
+    now = 1000.0
+    monkeypatch.setattr(handoff, "time", SimpleNamespace(time=lambda: now))
+    late = handoff.submit(cv.lab, "claude-code", "slow", str(tmp_path), timeout=1, runner="herdr")
+    assert "running" in handoff.describe(cv.lab, late)
+    assert ["kill", "--json", "t1"] not in calls(herdr)
+
+    now += 2
+    assert "timed out" in handoff.describe(cv.lab, late)
+    assert calls(herdr).count(["kill", "--json", "t1"]) == 1
+
     hid = handoff.submit(cv.lab, "claude-code", "long", str(tmp_path), runner="herdr")
     assert "stopped" in handoff.stop(cv.lab, hid) and "reviewed: long" in handoff.describe(cv.lab, hid, with_result=True)
     assert "no handoff #99" in handoff.stop(cv.lab, 99)
