@@ -41,13 +41,24 @@ How a grounded answer is built:
 - `crossvet sync` sends each SerpVet call to Langfuse as a `tool` span under the answer (query, engines, result count, time; never page text beyond 500 characters).
 - If SerpVet fails while grounding automatically, the request is answered without sources and the reason is kept. `/web`, `--web` and `:web` report the failure instead.
 
+## Checked citations
+
+| What | How |
+|---|---|
+| Research, reviewed | `crossvet research "What does a 2021 Tacoma SR5 with 34,000 miles sell for in Sarasota?"` starts a SerpVet research job, waits for it (or `--job rj_...` collects one started earlier), re-checks every quoted source with SerpVet's `verify` (the saved capture, the live page, and a support verdict), and has a model from another vendor critique the report claim by claim. `--export package` saves SerpVet's signed evidence package and checks its SHA-256 (`markdown`, `json` and `docx` work too) |
+| Citation checks of answers | After a grounded answer in `crossvet chat` or `crossvet ask --web`, each sentence with `[n]` is checked against source n: the page is read through SerpVet and the cheapest model from another vendor than the one that answered says supported, partial, unsupported or contradicted, quoting the passage that decides it. A verdict whose quote is not on the page is set to unreviewed. The share supported (partial counts half) is kept as the score `citation_support` |
+| Scores | `citation_support` is stored with the `fresh` kind, so `crossvet leaderboard` and `[router] use = "scores"` include it; `crossvet report` adds a "Citation support" section per model; `crossvet sync` sends it to Langfuse as its own score |
+| Grounded benchmark | `crossvet bench --web -m sonnet -m luna`: five Sarasota web cases (scored in code against fixed keys), each answered without and with SerpVet sources (the grounded rows are named `model:web`), with citation support for the grounded ones. Results in `docs/benchmarks/<date>-web/` |
+| Handoffs with evidence | `crossvet handoff claude-code "TASK" --evidence rj_...` saves the job's report (and its signed package, when the server signs) in `.crossvet-evidence/` in the folder, and tells the agent to work from those saved sources |
+| Optional guard | `uv tool install "crossvet[guard] @ git+https://github.com/j-zulick/crossvet"` adds PageVet (v0.5.0). Web text from SerpVet is then scanned before it enters a prompt: a source with a high finding is dropped and says why, and text aimed at AI is removed from the others. The sources list shows what PageVet did |
+
 ## Limits and costs
 
 - SerpVet's free Google route allows about one query every 20 seconds and 100 a day by default, so Crossvet defaults to `sources = "open"`. Ask for `both` or `google` when you want Google's ranking.
 - SerpVet answers `429` when a token's limit is reached; Crossvet says so and does not retry. Results are cached for the length of one turn.
-- Grounded prompts are longer, so a grounded answer costs more input tokens.
+- Grounded prompts are longer, so a grounded answer costs more input tokens. Each citation check is one small call to the cheapest model from another vendor (at most eight per answer); `crossvet research` adds one review call.
 
 ## Tested
 
-- Offline: `tests/unit/test_serpvet.py` (35 tests) against the response shapes of SerpVet 0.26.0, written from its source (`tests/unit/fixtures/serpvet-0.26.0-from-source.json`), and real responses recorded live from SerpVet 0.31.0 on 2026-12-03 (`tests/unit/fixtures/serpvet-0.31.0-live-2026-12-03.json`).
+- Offline: `tests/unit/test_serpvet.py` and `tests/unit/test_evidence.py` against the response shapes of SerpVet 0.26.0, written from its source (`tests/unit/fixtures/serpvet-0.26.0-from-source.json`), and real responses recorded live from SerpVet 0.31.0 on 2026-12-03 (`tests/unit/fixtures/serpvet-0.31.0-live-2026-12-03.json`).
 - Live: `tests/live/test_serpvet_live.py` (status, a search on the open engines, reading PEP 779, a research job and a quote check). It records what it saw; the 2026-12-03 recording is the second offline fixture. Results: [2026-12-03](live-runs/2026-12-03-v3.8.0.md).

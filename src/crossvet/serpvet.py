@@ -241,13 +241,17 @@ class Grounding:
     left_out: dict[str, Any] = field(default_factory=dict)
     calls: list[dict[str, Any]] = field(default_factory=list)
     kind: str = "search"  # search or read
+    guarded: dict[int, str] = field(default_factory=dict)  # source number -> what PageVet removed or why it was dropped
 
     def as_meta(self) -> dict[str, Any]:
         """Return what the turn log keeps: query, sources (number, url, title) and the calls, never page text."""
-        return {"kind": self.kind, "query": self.query[:500], "status": self.status, "engines": self.engines,
+        meta = {"kind": self.kind, "query": self.query[:500], "status": self.status, "engines": self.engines,
                 "sources": [{"n": s.n, "url": s.url, "title": s.title[:200], "found_by": s.found_by,
                              "independent_sources": s.independent_sources} for s in self.sources],
                 "calls": self.calls}
+        if self.guarded:
+            meta["guarded"] = {str(k): v for k, v in self.guarded.items()}
+        return meta
 
 
 def _capture(result: dict[str, Any]) -> str:
@@ -281,6 +285,37 @@ def from_read(data: dict[str, Any], url: str) -> Grounding:
     src = Source(n=1, title=str(data.get("title") or url), url=str(data.get("final_url") or data.get("source_url") or url),
                  text=text, capture=str(data.get("fetched_at") or ""))
     return Grounding(query=url, sources=[src], status=str(data.get("status") or "ok"), kind="read")
+
+
+def guard_available() -> bool:
+    """Whether PageVet's guard is installed (the ``crossvet[guard]`` extra)."""
+    try:
+        import pagevet.guard  # noqa: F401
+    except ImportError:
+        return False
+    return True
+
+
+def apply_guard(g: Grounding) -> Grounding:
+    """With PageVet installed, scan each source's text before it enters a prompt.
+
+    A source with a high finding is dropped and says why; text aimed at AI is removed from the others. Without
+    PageVet, the grounding is returned unchanged (the fences and the instruction still apply).
+    """
+    if not guard_available():
+        return g
+    from pagevet.guard import guard
+
+    for s in g.sources:
+        result = guard(s.url, s.text, policy="high")
+        kinds = sorted({k for f in result.findings for k in f.kinds})
+        if not result.allowed:
+            s.text = f"[source dropped by PageVet: {', '.join(kinds) or 'high finding'}]"
+            g.guarded[s.n] = "dropped: " + (", ".join(kinds) or "high finding")
+        elif result.removed:
+            s.text = result.text
+            g.guarded[s.n] = "cleaned: " + ", ".join(f"{k} {v}" for k, v in sorted(result.removed.items()))
+    return g
 
 
 def search(client: Client, query: str, *, sources: str = "open", max_results: int = 5) -> Grounding:
@@ -339,6 +374,8 @@ def sources_text(g: Grounding) -> str:
             extra.append(f"{s.independent_sources} independent")
         if s.capture:
             extra.append(s.capture)
+        if s.n in g.guarded:
+            extra.append("PageVet " + g.guarded[s.n])
         lines.append(f"  [{s.n}] {s.title}: {s.url}" + (f" ({'; '.join(extra)})" if extra else ""))
     if g.left_out:
         lines.append("  left out: " + ", ".join(f"{k} ({v})" for k, v in list(g.left_out.items())[:4]))

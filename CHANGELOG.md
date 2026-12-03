@@ -4,6 +4,16 @@ All notable changes to Crossvet. Versions follow [Semantic Versioning](https://s
 
 ## [Unreleased]
 
+## [3.9.0] - 2026-12-03
+
+Answers and research reports with every quote re-checked against its page, a citation score that feeds routing, and a published web benchmark.
+
+### Added
+- Checked citations: `crossvet research` (a SerpVet research job, every quote re-checked with `verify`, critiqued by another vendor, `--export package` with its SHA-256 checked); citation checks under grounded answers with the score `citation_support` (leaderboard, routing from scores, `crossvet report`, Langfuse); `crossvet bench --web`; `crossvet handoff ... --evidence rj_...`; the optional `crossvet[guard]` extra, which scans web text with PageVet 0.5.0 before it reaches a model.
+- `crossvet research` reads SerpVet 0.31's quote checks, which send `drift` as plain text (`"unchanged"`) where 0.26 sent `{"status": ...}`; found by the live recording.
+- [docs/live-runs/2026-12-03-v3.9.0.md](docs/live-runs/2026-12-03-v3.9.0.md): this release's live run (36 of 36, $0.075) and the first grounded benchmark ([docs/benchmarks/2026-12-03-web/](docs/benchmarks/2026-12-03-web/README.md)): both models already knew the five facts, and one grounded answer was wrong but cited.
+- [docs/live-runs/2026-12-03-hermes.md](docs/live-runs/2026-12-03-hermes.md): a second Hermes run switches from Gemini 3.7 Flash to GPT-6.1 Sol in one Hermes session with `/model`.
+
 ## [3.8.0] - 2026-12-03
 
 Crossvet can answer from the live web through SerpVet, with every page quoted as untrusted text and every call visible in Langfuse.

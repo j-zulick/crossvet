@@ -135,9 +135,12 @@ def events(cv: Crossvet, after_rating: int) -> tuple[list[dict[str, Any]], int]:
     for score in cv.lab.db.execute("SELECT * FROM scores WHERE id > ? AND score IS NOT NULL ORDER BY id LIMIT 500",
                                    (after_score,)).fetchall():
         stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(score["ts"]))
+        name, value = "judge_score", score["score"]
+        if str(score["judge"]).startswith("serpvet:citation_support:") and str(score["why"]).startswith("citation_support="):
+            name, value = "citation_support", float(str(score["why"]).split("=", 1)[1])  # the share, 0 to 1
         out.append({"id": uuid.uuid4().hex, "type": "score-create", "timestamp": stamp,
                     "body": {"id": f"crossvet-judge-{mine}-{score['id']}", "traceId": trace_id(cv, score["turn_id"]),
-                             "name": "judge_score", "value": score["score"], "comment": f"{score['judge']}: {score['why']}"}})
+                             "name": name, "value": value, "comment": f"{score['judge']}: {score['why']}"}})
         cv.lab.put("langfuse_score_pending", str(score["id"]))
     return out, last_rating
 

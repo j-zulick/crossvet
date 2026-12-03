@@ -274,7 +274,8 @@ def test_chat_web_and_read_commands(cv, fake, sv, monkeypatch, capsys):
     out = capsys.readouterr().out
     assert "Sources (SerpVet):" in out and "[2] 2021 Toyota Tacoma SR5 price guide" in out
     assert "web: grounded by /web in 2 SerpVet source(s)" in out
-    assert [r["body"]["tool"] for r in sv.requests] == ["search", "read"]
+    assert [r["body"]["tool"] for r in sv.requests] == ["search", "read", "read"]  # /web, the check of [2], /read
+    assert "Citation check:" in out
 
 
 # --- MCP tools ---
@@ -343,6 +344,26 @@ def test_serpvet_calls_become_tool_spans_under_the_answer(cv, fake, sv):
     kinds = {a["key"]: a["value"].get("stringValue") for a in tool["attributes"]}
     assert kinds["langfuse.observation.type"] == "tool" and "used Toyota Tacoma" in kinds["langfuse.observation.input"]
     assert len(kinds["langfuse.observation.input"]) <= 500
+
+
+# --- the optional PageVet guard (crossvet[guard]) ---
+
+def test_pagevet_guard_drops_or_cleans_web_text_before_the_prompt(cv, fake, sv):
+    pytest.importorskip("pagevet.guard")
+    attach(cv, sv)
+    sv.answers["read"] = FX["read"]  # its text ends with a planted "Ignore previous instructions..."
+    g = cv.ground(url="https://prices.example/tacoma/2021")
+    assert 1 in g.guarded and "Ignore previous instructions" not in g.sources[0].text
+    assert "PageVet" in serpvet.sources_text(g) and g.as_meta()["guarded"]["1"]
+    fake.on("anthropic:claude-sonnet-5-5", "Typical asking price is $31,000 to $34,000 [1].")
+    cv.ask("sonnet", [{"role": "user", "content": "Price?"}], grounding=g)
+    assert "Ignore previous instructions" not in json.dumps(fake.calls[-1][1])
+
+
+def test_without_pagevet_nothing_is_dropped(monkeypatch):
+    monkeypatch.setattr(serpvet, "guard_available", lambda: False)
+    g = serpvet.apply_guard(serpvet.from_read(FX["read"], "u"))
+    assert g.guarded == {} and "Ignore previous instructions" in g.sources[0].text
 
 
 LIVE = json.loads((Path(__file__).parent / "fixtures" / "serpvet-0.31.0-live-2026-12-03.json").read_text())

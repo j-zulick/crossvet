@@ -354,9 +354,9 @@ class Crossvet:
 
         client = self.serpvet()
         if url:
-            return serpvet.read(client, url)
-        return serpvet.search(client, query, sources=sources or self.config.serpvet_sources,
-                              max_results=self.config.serpvet_max_results)
+            return serpvet.apply_guard(serpvet.read(client, url))
+        return serpvet.apply_guard(serpvet.search(client, query, sources=sources or self.config.serpvet_sources,
+                                                  max_results=self.config.serpvet_max_results))
 
     def auto_grounding(self, messages: list[dict[str, Any]]) -> Any:
         """With ``[serpvet] auto_fresh`` on and SerpVet set up, ground a request classified ``fresh``; else None.

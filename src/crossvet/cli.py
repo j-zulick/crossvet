@@ -10,6 +10,7 @@
     crossvet bench              the Sarasota used-car benchmark, scored in code
     crossvet replay -m M        past questions on another model, judged blind
     crossvet review --staged    another vendor reviews your change; findings checked in code; --fix, --apply
+    crossvet research "..."     a SerpVet research job, its quotes re-checked and reviewed by another vendor
     crossvet score run|shadow|calibrate, leaderboard   judge a sample of answers (opt-in); score per model and kind
     crossvet note / notes       notes every app shares;  handoff: a task to Claude Code or Codex
     crossvet report / dashboard / export / sync    your numbers, as Markdown, HTML, JSON lines or in Langfuse
@@ -157,6 +158,7 @@ def cmd_ask(args: argparse.Namespace) -> int:
             if isinstance(item, Answer):
                 if grounding is not None and grounding.sources:
                     print("\n\n" + serpvet.sources_text(grounding))
+                    _print_checks(cv, item)
                 print(f"\n\n[{item.footer()}]", file=sys.stderr)
             else:
                 print(item, end="", flush=True)
@@ -285,6 +287,21 @@ def cmd_chat(args: argparse.Namespace) -> int:
             last_grounding = grounding
 
 
+def _print_checks(cv, answer) -> None:  # noqa: ANN001
+    """Check a grounded answer's [n] citations and print the verdicts (a failure is reported, never fatal)."""
+    from crossvet import evidence, serpvet
+
+    if not serpvet.cited(answer.text, answer.grounding):
+        return
+    try:
+        rows = evidence.check_answer(cv, answer)
+    except (serpvet.SerpVetError, providers.ProviderError, RuntimeError, ValueError) as exc:
+        print(f"Citation check: not done ({str(exc)[:160]})")
+        return
+    if rows:
+        print(evidence.checks_text(rows))
+
+
 def _grounding_why(g) -> str:  # noqa: ANN001 - a serpvet.Grounding
     how = {"auto_fresh": "automatically ([serpvet] auto_fresh: the request asks for something current)",
            "read": "by /read", "search": "by /web"}.get(g.kind, g.kind)
@@ -307,6 +324,7 @@ def _chat_answer(cv, model: str, messages: list, thread: str, grounding=None) ->
             if isinstance(item, Answer):
                 if grounding is not None and grounding.sources:
                     print("\n\n" + serpvet.sources_text(grounding))
+                    _print_checks(cv, item)
                 print(f"\n[{item.footer()}]")
             else:
                 pieces.append(item)
@@ -322,6 +340,25 @@ def _chat_answer(cv, model: str, messages: list, thread: str, grounding=None) ->
         messages.pop()
         print(f"\n{model} did not answer: {exc}\nPick another with /model NAME, or try again.")
         return False
+
+
+def cmd_research(args: argparse.Namespace) -> int:
+    """Run a SerpVet research job, re-check every quote, and have a model from another vendor critique it."""
+    from crossvet import evidence, serpvet
+    from crossvet.core import Crossvet
+
+    question = " ".join(args.question).strip()
+    if not question and not args.job:
+        print("give the question, or --job ID to collect a job started earlier", file=sys.stderr)
+        return 2
+    try:
+        result = evidence.research(Crossvet(), question or "(collecting a job)", depth=args.depth, reviewer=args.reviewer,
+                                   job_id=args.job, export=args.export, out_dir=args.out)
+    except (serpvet.SerpVetError, providers.ProviderError, ValueError) as exc:
+        print(f"research: {exc}", file=sys.stderr)
+        return 1
+    print(evidence.text(result))
+    return 0 if result.status == "ok" else 1
 
 
 def cmd_init(args: argparse.Namespace) -> int:
@@ -479,6 +516,8 @@ def cmd_bench(args: argparse.Namespace) -> int:
     cv = _cv()
     if args.review:
         return bench_review(cv, args)
+    if getattr(args, "web", False):
+        return bench_web(cv, args)
     cases = bench.SUITES[args.suite][: args.limit or None]
     models = [cv.config.resolve(m) for m in (args.model or cv.config.models)]
     if not models:
@@ -492,6 +531,24 @@ def cmd_bench(args: argparse.Namespace) -> int:
     command = "crossvet bench " + " ".join(f"-m {m}" for m in models) + f" --suite {args.suite}" + (" --run-code" if args.run_code else "")
     (out / "README.md").write_text(bench.results_page(rows, date=time.strftime("%Y-%m-%d"), suite=args.suite, command=command,
                                                       run_code=args.run_code))
+    print(f"\n{bench.table(rows)}\n\nwrote {out}/README.md and results.jsonl")
+    return 0
+
+
+def bench_web(cv, args: argparse.Namespace) -> int:  # noqa: ANN001
+    """Run the grounded benchmark: each web case with and without SerpVet sources; write its results page."""
+    from crossvet import bench, evidence
+
+    models = [cv.config.resolve(m) for m in (args.model or cv.config.models)]
+    cases = evidence.WEB_CASES[: args.limit or None]
+    rows = evidence.bench_web(cv, models, cases, on_result=lambda r: print(
+        f"{r['model']:<36} {r['case']:<16} {r['score']:.2f} support={r['citation_support']} {r['error'][:50]}", flush=True))
+    out = Path(args.out or f"docs/benchmarks/{time.strftime('%Y-%m-%d')}-web")
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "results.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+    command = "crossvet bench --web " + " ".join(f"-m {m}" for m in models)
+    (out / "README.md").write_text(bench.results_page(rows, date=time.strftime("%Y-%m-%d"), suite="web", command=command,
+                                                      run_code=False))
     print(f"\n{bench.table(rows)}\n\nwrote {out}/README.md and results.jsonl")
     return 0
 
@@ -631,7 +688,16 @@ def cmd_handoff(args: argparse.Namespace) -> int:
     if args.agent in ("status", "result"):
         print(handoff.describe(cv.lab, int(args.task[0]) if args.task else 0, with_result=args.agent == "result"))
         return 0
-    handoff_id = handoff.submit(cv.lab, args.agent, " ".join(args.task), args.cwd, timeout=cv.config.handoff_timeout, wait=True,
+    task = " ".join(args.task)
+    if getattr(args, "evidence", ""):
+        from crossvet import evidence, serpvet
+
+        try:
+            task = evidence.attach_evidence(cv, task, args.evidence, args.cwd)
+        except (serpvet.SerpVetError, ValueError) as exc:
+            print(f"handoff --evidence: {exc}", file=sys.stderr)
+            return 1
+    handoff_id = handoff.submit(cv.lab, args.agent, task, args.cwd, timeout=cv.config.handoff_timeout, wait=True,
                                 runner=cv.config.handoff_runner)
     print(handoff.describe(cv.lab, handoff_id, with_result=True))
     return 0
@@ -644,7 +710,10 @@ def cmd_report(args: argparse.Namespace) -> int:
     if args.week:
         print(json.dumps(care.weekly(_cv()), indent=2) if args.json else care.weekly_text(_cv()), end="" if not args.json else "\n")
         return 0
-    print(care.report(_cv(), args.days), end="")
+    from crossvet import evidence
+
+    cv = _cv()
+    print(care.report(cv, args.days) + evidence.report_section(cv, args.days), end="")
     return 0
 
 
@@ -735,6 +804,15 @@ def build_parser() -> argparse.ArgumentParser:
                         "both/google spend SerpVet's shared Google budget)")
     p.add_argument("text", nargs="*", help="the question (default: standard input)")
     p.set_defaults(func=cmd_ask)
+    p = sub.add_parser("research", help="a SerpVet research job, its quotes re-checked and reviewed by another vendor")
+    p.add_argument("question", nargs="*", help="the question")
+    p.add_argument("--depth", type=int, default=2, choices=(1, 2, 3), help="1 quick, 2 default, 3 thorough")
+    p.add_argument("--reviewer", default="", help="the model that reviews the report (default: another vendor's strongest)")
+    p.add_argument("--job", default="", help="collect a job started earlier (rj_...)")
+    p.add_argument("--export", default="", choices=("", "markdown", "json", "docx", "package"),
+                   help="also save SerpVet's export (package = report, evidence and captures, signed)")
+    p.add_argument("--out", default=".", help="where to save the export")
+    p.set_defaults(func=cmd_research)
     sub.add_parser("models", help="the models you can name").set_defaults(func=cmd_models)
     p = sub.add_parser("cost", help="spend per model")
     p.add_argument("--days", type=float, default=0, help="only the last N days")
@@ -781,6 +859,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--run-code", action="store_true", help="run code answers in a separate process to check them")
     p.add_argument("--out", default="", help="results folder (default docs/benchmarks/<date>)")
     p.add_argument("--review", action="store_true", help="the review benchmark instead: planted bugs, -m picks the reviewers")
+    p.add_argument("--web", action="store_true", help="the grounded benchmark: web cases with and without SerpVet sources")
     p.add_argument("--set", choices=("planted", "hard", "all"), default="",
                    help="with --review: planted (12 easy bugs), hard (subtler bugs plus clean changes), or all")
     p.add_argument("--repeat", type=int, default=1, metavar="N",
@@ -825,6 +904,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("agent", choices=("claude-code", "codex", "status", "result", "stop"))
     p.add_argument("task", nargs="*")
     p.add_argument("--cwd", default=".")
+    p.add_argument("--evidence", default="", help="a SerpVet research job (rj_...): its saved sources go to the folder for the agent")
     p.set_defaults(func=cmd_handoff)
     for name, func, text in (("report", cmd_report, "your numbers in Markdown"), ("dashboard", cmd_dashboard, "your numbers as an HTML page")):
         p = sub.add_parser(name, help=text)

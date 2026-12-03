@@ -31,7 +31,7 @@ Shortened: the typed lines sit next to the answers and the `/cost` table is summ
 ## Quick start
 
 ```bash
-uv tool install "git+https://github.com/j-zulick/crossvet@v3.8.0"
+uv tool install "git+https://github.com/j-zulick/crossvet@v3.9.0"
 mkdir -p ~/.config/crossvet && touch ~/.config/crossvet/.env
 crossvet doctor
 ```
@@ -87,7 +87,7 @@ With [SerpVet](https://github.com/j-zulick/serpvet) set up (`SERPVET_URL`, `SERP
 
 ## Tested with real API calls
 
-`tests/live/` calls the real APIs (`CROSSVET_LIVE=1 uv run pytest tests/live`). The [run of 2026-12-03](docs/live-runs/2026-12-03-v3.8.0.md) on 3.8.0 passed all 36 checks with OpenAI, Anthropic, Google and Langfuse keys and a SerpVet token, for **$0.077**: the 3.7.0 checks, Gemini 3.7 Flash, and four checks against a real SerpVet (status, an open-engine search, reading a page, a research job with a quote check). For the one-chat path:
+`tests/live/` calls the real APIs (`CROSSVET_LIVE=1 uv run pytest tests/live`). The [run of 2026-12-03](docs/live-runs/2026-12-03-v3.9.0.md) on 3.9.0 passed all 36 checks with OpenAI, Anthropic, Google and Langfuse keys and a SerpVet token, for **$0.075**: the 3.7.0 checks, Gemini 3.7 Flash, and four checks against a real SerpVet (status, an open-engine search, reading a page, a research job with a quote check). The first [grounded benchmark](docs/benchmarks/2026-12-03-web/README.md) is in the same run. For the one-chat path:
 
 - each of ten models answered when named; through the server, `/model` switched vendors mid-conversation, the answer streamed, and `/cost` showed both;
 - agents' tool calls round-tripped (call `lookup_vin`, send the result, get the price) with Claude Sonnet, GPT-6.1 Sol and GPT-6 Luna, including streamed loops with two tool calls at once;
