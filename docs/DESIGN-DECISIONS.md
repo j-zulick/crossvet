@@ -89,3 +89,13 @@ Each entry: the context, the decision, and what it costs.
 **Context.** Langfuse v4 (Langfuse Cloud from 2026-11-16) accepts traces only on its OpenTelemetry endpoint; the batch ingestion API Crossvet used for traces now answers HTTP 410. Scores still go through that API, and Langfuse upserts them by id.
 **Decision.** Each answer is one OTLP/HTTP JSON span of type `generation`, built with plain `httpx` (no OpenTelemetry SDK, so the light install keeps three dependencies), with the same stable trace id as before, so ratings and judge scores still attach to it. Score ids carry the first 12 characters of the install's Langfuse seed.
 **Cost.** Langfuse ingests spans asynchronously (about 10 seconds in the live check), so `sync` cannot confirm the trace in the same call. Scores sent by 3.6.0 and earlier keep their old ids.
+
+## 18. Crossvet reports its own status to the terminal
+**Context.** A spend cap or a refused key stops a call with a line of text. Someone running several agents does not see that line unless they are looking at that terminal.
+**Decision.** `crossvet chat` and `crossvet ask` write OSC 7501 reports (`working`, `idle`, `blocked`, `error`) built in `status.py` with the standard library. The state is decided in code from the exception type: a cap is `blocked`, a refused account is `blocked` with kind `auth`. It is written only to a terminal, carries a fixed message and never a prompt or an answer, and `CROSSVET_STATUS=0` turns it off.
+**Cost.** A terminal that does not know the sequence must ignore it; one that prints unknown sequences would show stray characters, which is what the off switch is for. The server and the MCP server report nothing: they have no terminal of their own.
+
+## 19. A handoff can run in a Herdr terminal, and Crossvet asks Herdr how it went
+**Context.** A handoff was a child of the Crossvet process: a restart of the server or the MCP server lost it, nobody could watch it or take it over, and it had 15 minutes.
+**Decision.** `[handoff] runner = "herdr"` starts the same command with `hc run --bg`, still without a shell, and keeps the terminal's address in the lab file. Crossvet holds no thread for it: `handoff status`, `result` and `stop` ask Herdr (`hc get`, `read`, `kill`) and write the outcome to the lab file once. The exit code decides done or failed, in code. `builtin` stays the default, and the lab file's schema does not change.
+**Cost.** The time limit is enforced when someone asks for the status, not by a timer. The result is the terminal's screen and history (wrapped at the terminal's width, at most 5,000 lines), not the raw output. Herdr is young (0.1.x) and its JSON may change; the live check in `tests/live/test_herdr_live.py` is how a change shows up.

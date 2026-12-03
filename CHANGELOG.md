@@ -4,6 +4,20 @@ All notable changes to Crossvet. Versions follow [Semantic Versioning](https://s
 
 ## [Unreleased]
 
+## [3.7.0] - 2026-12-03
+
+Handoffs can run in a Herdr terminal you can watch, Crossvet reports its status to the terminal, and the model table is refreshed for December.
+
+### Added
+- `[handoff] runner = "herdr"`: a handoff runs in a Herdr terminal (`hc run --bg`) instead of inside Crossvet, so it keeps running when Crossvet restarts, can be watched or taken over, and shows `working` or `blocked`. `[handoff] timeout_seconds` sets the limit (900, as before). `crossvet handoff stop ID` ends a Herdr handoff. The default (`builtin`) is unchanged. The agent is started with its full path and arguments, never through a shell.
+- `crossvet chat` and `crossvet ask` report their status to the terminal with OSC 7501: `working` while a model answers, `idle` after it, `blocked` when a spend cap or a refused key stops the call, `error` for another failure. Only in a terminal; `CROSSVET_STATUS=0` turns it off.
+- `crossvet doctor` says whether Herdr's `hc` command is installed, and its version.
+- [docs/HERDR.md](docs/HERDR.md): running Claude Code, Codex and other agents in Herdr through Crossvet, so they share one log and one set of spend caps.
+- `tests/live/test_herdr_live.py`: two checks against a real `hc` that call no model. They use a short scratch path because macOS allows only 103 bytes for Herdr's socket path.
+- Built-in models `anthropic:claude-fable-5-2` (`fable`, $8 / $40), `openai:gpt-6.2-astra` (`astra`, $8 / $40) and `openai:gpt-6.2-sol` ($2 / $10), each called live on 2026-12-02. Short names, slots and the default model are unchanged.
+- [docs/live-runs/2026-12-02-v3.6.2.md](docs/live-runs/2026-12-02-v3.6.2.md): the weekly check on 3.6.2 (26 of 26) and the README quick start run from a clean install with two vendors.
+- [docs/live-runs/2026-12-03-v3.7.0.md](docs/live-runs/2026-12-03-v3.7.0.md): this release's live run (31 of 31, $0.070) and a first Google answer through `crossvet ask`.
+
 ## [3.6.2] - 2026-11-30
 
 The README leads with one chat and any model; routing and evaluation get their own guide. No code changes.

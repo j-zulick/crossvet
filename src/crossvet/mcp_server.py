@@ -135,7 +135,7 @@ def tools(cv: Crossvet) -> dict[str, Any]:
     def handoff_submit(agent: str, task: str, cwd: str = ".") -> str:
         """Hand a task to a coding agent on this computer ("claude-code" or "codex"); returns a handoff number."""
         try:
-            return f"Handoff #{handoff.submit(cv.lab, agent, task, cwd)} started; handoff_status shows progress."
+            return f"Handoff #{handoff.submit(cv.lab, agent, task, cwd, timeout=cv.config.handoff_timeout, runner=cv.config.handoff_runner)} started; handoff_status shows progress."
         except ValueError as exc:
             return str(exc)
 

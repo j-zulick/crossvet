@@ -22,21 +22,24 @@ from crossvet import providers
 HOME = Path.home() / ".config" / "crossvet"
 
 # Models this project has called live, with their short names and list prices in USD per million
-# tokens (input, output), from the vendors' pricing pages on 2026-11-26. Prices are for prompts up
-# to 100,000 tokens (Anthropic) and 272,000 tokens (OpenAI); longer prompts cost more.
-KNOWN_DATE = "2026-11-26"
+# tokens (input, output), from the vendors' pricing pages and model lists on 2026-12-02. Prices are for
+# prompts up to 100,000 tokens (Anthropic) and 272,000 tokens (OpenAI); longer prompts cost more.
+KNOWN_DATE = "2026-12-02"
 KNOWN: dict[str, tuple[float, float, tuple[str, ...]]] = {
+    "anthropic:claude-fable-5-2": (8.0, 40.0, ("fable",)),
     "anthropic:claude-opus-5-5": (4.0, 20.0, ("claude", "opus")),
     "anthropic:claude-sonnet-5-5": (2.0, 10.0, ("sonnet",)),
     "anthropic:claude-haiku-5-5": (0.10, 0.50, ("haiku",)),
     "openai:gpt-6.1-sol": (2.0, 10.0, ("gpt", "sol")),
     "openai:gpt-6.1-terra": (1.0, 5.0, ("terra",)),
     "openai:gpt-6-luna": (0.10, 0.50, ("luna",)),
+    "openai:gpt-6.2-astra": (8.0, 40.0, ("astra",)),
+    "openai:gpt-6.2-sol": (2.0, 10.0, ()),
 }
 # The built-in default: the first of these your keys can call.
 DEFAULT_ORDER = ("anthropic:claude-sonnet-5-5", "openai:gpt-6.1-terra")
 DEFAULT_ALIASES = ("", "default", "crossvet")
-TOP_KEYS = {"default_model", "models", "names", "prices", "limits", "store", "slots", "routes", "router", "lab", "score"}
+TOP_KEYS = {"default_model", "models", "names", "prices", "limits", "store", "slots", "routes", "router", "lab", "score", "handoff"}
 SLOTS = ("quick", "balanced", "strong", "long", "vision", "reviewer", "private")
 GOALS = ("auto", "best", "cheapest", "fastest")
 # Which slot each kind of task starts in (classify.py names the kinds).
@@ -53,6 +56,8 @@ DEFAULT_SLOTS = {
 }
 ROUTER_KEYS = {"goal", "escalate", "max_steps", "private_auto", "long_chars", "use", "margin", "explore", "min_scores", "auto_tune"}
 SCORE_KEYS = {"enabled", "sample", "judge", "max_usd_per_day", "apps", "shadow", "shadow_sample", "shadow_model"}
+HANDOFF_KEYS = {"runner", "timeout_seconds"}
+HANDOFF_RUNNERS = ("builtin", "herdr")
 LIMIT_KEYS = {"max_usd_per_day", "max_usd_per_call", "max_output_tokens", "timeout_seconds", "max_request_bytes"}
 
 
@@ -71,6 +76,8 @@ class Config:
     max_request_bytes: int = 2_000_000  # the largest request the server accepts
     store: str = ""                    # "" = CROSSVET_DB, else ~/.local/share/crossvet/chat.db
     lab: str = ""                      # "" = CROSSVET_LAB_DB, else lab.db next to the log
+    handoff_runner: str = "builtin"    # [handoff] runner: builtin (inside Crossvet) | herdr (a Herdr terminal)
+    handoff_timeout: float = 900.0     # [handoff] timeout_seconds: a handoff running longer is ended
     slots: dict[str, list[str]] = field(default_factory=dict)  # [slots]: slot -> models, first callable goes first
     routes: dict[str, str] = field(default_factory=lambda: dict(DEFAULT_ROUTES))  # [routes]: kind of task -> slot
     goal: str = "auto"                 # [router] goal: auto (slot order) | best | cheapest | fastest
@@ -271,6 +278,15 @@ def parse(data: dict, source: str = "settings") -> Config:
         cfg.timeout_seconds = _number(limits["timeout_seconds"], "timeout_seconds", source) or 120.0
     if "max_request_bytes" in limits:
         cfg.max_request_bytes = int(_number(limits["max_request_bytes"], "max_request_bytes", source)) or 2_000_000
+    handoff = data.get("handoff") or {}
+    if set(handoff) - HANDOFF_KEYS:
+        raise ValueError(f"unknown [handoff] setting(s) in {source}: {', '.join(sorted(set(handoff) - HANDOFF_KEYS))}")
+    if "runner" in handoff:
+        if handoff["runner"] not in HANDOFF_RUNNERS:
+            raise ValueError(f"[handoff] runner in {source} must be one of {', '.join(HANDOFF_RUNNERS)}, not {handoff['runner']!r}")
+        cfg.handoff_runner = handoff["runner"]
+    if "timeout_seconds" in handoff:
+        cfg.handoff_timeout = _number(handoff["timeout_seconds"], "[handoff] timeout_seconds", source) or 900.0
     if cfg.default_model:
         cfg.resolve(cfg.default_model)  # raises when it points nowhere
     return cfg

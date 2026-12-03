@@ -229,9 +229,10 @@ For each request, among the models with at least `min_scores` judged answers for
 
 ## Notes, handoffs, reports and backups
 
+- **Status in your terminal.** In a terminal, `crossvet chat` and `crossvet ask` tell the terminal what they are doing with OSC 7501 (the Program Status Protocol): `working` while a model answers, `idle` after it, `blocked` when a spend cap or a refused key stops a call, `error` for any other failure. Terminals and agent runners that read it (Herdr, Ghostty) show it; others ignore it. Nothing is written to a pipe or a file, the report never holds a prompt or an answer, and `CROSSVET_STATUS=0` turns it off. Running agents in Herdr through Crossvet: [HERDR.md](HERDR.md).
 - **Lab file.** Decisions, ratings, notes, accepted routes and handoffs are kept in a second SQLite file next to the log (`lab.db`, or `CROSSVET_LAB_DB`, or `[lab] path`). The log itself keeps its schema and stays append-only.
 - **Notes.** `crossvet note TEXT [--tags T]`, `crossvet notes WORDS`, and the `save_note`, `search_memory` and `load_context` tools: notes every app can find (full-text search).
-- **Handoffs.** `crossvet handoff claude-code "TASK" --cwd DIR` (or `codex`) runs that agent headless in the folder with its own defaults (Claude Code in print mode, Codex with a read-only sandbox), so it reads and proposes rather than edits unless you allow it. `handoff status ID` and `handoff result ID` show it; the MCP tools run it in the background.
+- **Handoffs.** `crossvet handoff claude-code "TASK" --cwd DIR` (or `codex`) runs that agent headless in the folder with its own defaults (Claude Code in print mode, Codex with a read-only sandbox), so it reads and proposes rather than edits unless you allow it. `handoff status ID` and `handoff result ID` show it; the MCP tools run it in the background. A handoff runs inside Crossvet and ends after `[handoff] timeout_seconds` (900). With `[handoff] runner = "herdr"` it runs in a [Herdr](HERDR.md) terminal instead: it keeps running if Crossvet restarts, the status shows `working` or `blocked` when the agent reports it and names the terminal to watch or take over (`hc attach`), and `handoff stop ID` ends it.
 - **Reports.** `crossvet report [--days 7]` (Markdown), `crossvet dashboard [--out FILE]` (one HTML page, no scripts) and `crossvet export [--out FILE]` (JSON lines with each answer's decision and rating).
 - **Langfuse.** `crossvet sync` copies new answers (as traces with a generation), decisions and ratings to Langfuse, and reads back `user_rating` scores added there. Keys: `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_BASE_URL`. Since 3.6.1 answers go over OpenTelemetry (`/api/public/otel/v1/traces`), which Langfuse v4 requires (Langfuse Cloud turned off the old ingestion for traces on 2026-11-16); scores still use `score-create`, and ratings are read from `/api/public/v3/scores`. A self-hosted Langfuse needs version 3.22 or later for the OpenTelemetry endpoint.
 - **Backups.** `crossvet backup DIR` writes consistent copies of both files and their SHA-256 sums; `crossvet restore DIR [--force]` checks the sums before putting them back; `crossvet prune [--days 30]` drops old kept reasoning and finished handoffs. Turns are never removed.
@@ -292,7 +293,7 @@ Keys come from the environment, `./.env` or `~/.config/crossvet/.env` (the envir
 | `crossvet serve [--host --port]` | The OpenAI-compatible server only |
 | `crossvet mcp [--http]` | The MCP server |
 | `crossvet init [--path P] [--force]` | Write a settings file from your keys |
-| `crossvet doctor` | Check keys, settings and the log; never calls a model |
+| `crossvet doctor` | Check keys, settings and the log, and say whether Herdr's `hc` is installed; never calls a model |
 | `crossvet route [-m auto\|crossvet/SLOT\|crossvet/GOAL] TEXT` | Which model auto would choose, and why; calls nothing |
 | `crossvet why` | The latest decision auto made, with each attempt |
 | `crossvet rate good\|bad [NOTE] [--turn N]` | Rate an answer (the latest by default) |
@@ -304,7 +305,7 @@ Keys come from the environment, `./.env` or `~/.config/crossvet/.env` (the envir
 | `crossvet score [run\|shadow\|calibrate] [--limit N] [--all]`, `crossvet leaderboard [--days N]` | Judge a sample of answers (opt-in); score per model and kind |
 | `crossvet review --task T [--staged\|--base B] [--author A] [--reviewer R] [--fix [--apply] [--rounds N]] [--json]` | Another vendor reviews a change |
 | `crossvet note TEXT [--tags T]`, `crossvet notes [WORDS]` | Save and search notes |
-| `crossvet handoff claude-code\|codex TASK [--cwd DIR]`, `handoff status\|result ID` | Hand a task to a coding agent |
+| `crossvet handoff claude-code\|codex TASK [--cwd DIR]`, `handoff status\|result\|stop ID` | Hand a task to a coding agent |
 | `crossvet report [--days N] [--week [--json]]`, `dashboard [--out F]`, `export [--out F]`, `sync` | Your numbers as Markdown, HTML, JSON lines, or in Langfuse |
 | `crossvet backup DIR`, `restore DIR [--force]`, `prune [--days N]` | Look after the local files |
 | `crossvet service [install\|status\|uninstall] [--port P] [--weekly] [--no-load]` | Run the server at login, and the weekly job ([DEPLOY.md](DEPLOY.md)) |

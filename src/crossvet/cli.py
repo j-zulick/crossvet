@@ -32,7 +32,7 @@ import sys
 import time
 from pathlib import Path
 
-from crossvet import __version__, providers
+from crossvet import __version__, providers, status
 from crossvet.config import (
     HOME,
     Config,
@@ -141,11 +141,15 @@ def cmd_ask(args: argparse.Namespace) -> int:
         print("nothing to ask: give the question as words, or on standard input", file=sys.stderr)
         return 2
     messages = ([{"role": "system", "content": args.system}] if args.system else []) + [{"role": "user", "content": text}]
-    for item in Crossvet().ask_stream(args.model, messages, app="terminal"):
-        if isinstance(item, Answer):
-            print(f"\n\n[{item.footer()}]", file=sys.stderr)
-        else:
-            print(item, end="", flush=True)
+    status.report("working", stream=sys.stderr)
+    try:
+        for item in Crossvet().ask_stream(args.model, messages, app="terminal"):
+            if isinstance(item, Answer):
+                print(f"\n\n[{item.footer()}]", file=sys.stderr)
+            else:
+                print(item, end="", flush=True)
+    finally:
+        status.report("clear", stream=sys.stderr)
     return 0
 
 
@@ -163,12 +167,14 @@ def cmd_chat(args: argparse.Namespace) -> int:
             line = input("\nyou> ").strip()
         except EOFError:
             print()
+            status.report("clear")
             return 0
         if not line:
             continue
         words = line.split()
         name = words[0].lower()
         if name in ("/quit", "/exit"):
+            status.report("clear")
             return 0
         if name == "/model":
             if len(words) > 1:
@@ -223,16 +229,23 @@ def cmd_chat(args: argparse.Namespace) -> int:
                 retry_model = model
             print(f"{retry_model}> ", end="", flush=True)
             pieces = []
-            for item in cv.ask_stream(retry_model, messages[-HISTORY_MESSAGES:], thread=thread, app="terminal"):
-                if isinstance(item, Answer):
-                    print(f"\n[{item.footer()}]")
-                else:
-                    pieces.append(item)
-                    print(item, end="", flush=True)
+            status.report("working")
+            try:
+                for item in cv.ask_stream(retry_model, messages[-HISTORY_MESSAGES:], thread=thread, app="terminal"):
+                    if isinstance(item, Answer):
+                        print(f"\n[{item.footer()}]")
+                    else:
+                        pieces.append(item)
+                        print(item, end="", flush=True)
+            except Exception as exc:
+                status.stopped(exc)
+                raise
+            status.report("idle")
             messages.append({"role": "assistant", "content": "".join(pieces)})
             continue
         messages.append({"role": "user", "content": line})
         print(f"{model}> ", end="", flush=True)
+        status.report("working")
         try:
             pieces = []
             for item in cv.ask_stream(model, messages[-HISTORY_MESSAGES:], thread=thread, app="terminal"):
@@ -242,7 +255,12 @@ def cmd_chat(args: argparse.Namespace) -> int:
                     pieces.append(item)
                     print(item, end="", flush=True)
             messages.append({"role": "assistant", "content": "".join(pieces)})
+            status.report("idle")
+        except KeyboardInterrupt:
+            status.report("clear")
+            raise
         except (providers.ProviderError, RuntimeError) as exc:
+            status.stopped(exc)
             messages.pop()
             print(f"\n{model} did not answer: {exc}\nPick another with /model NAME, or try again.")
 
@@ -302,6 +320,8 @@ def cmd_doctor(_: argparse.Namespace) -> int:
     except Exception as exc:  # noqa: BLE001 - report any problem opening the log
         problems += 1
         print(f"log: {exc}")
+    hc_path, hc_version = status.herdr()
+    print(f"herdr: {hc_version or hc_path} ({hc_path})" if hc_path else "herdr: hc not found (optional)")
     print("ok" if not problems else f"{problems} problem(s)")
     return 0 if not problems else 1
 
@@ -540,10 +560,14 @@ def cmd_handoff(args: argparse.Namespace) -> int:
     from crossvet import handoff
 
     cv = _cv()
+    if args.agent == "stop":
+        print(handoff.stop(cv.lab, int(args.task[0]) if args.task else 0))
+        return 0
     if args.agent in ("status", "result"):
         print(handoff.describe(cv.lab, int(args.task[0]) if args.task else 0, with_result=args.agent == "result"))
         return 0
-    handoff_id = handoff.submit(cv.lab, args.agent, " ".join(args.task), args.cwd, wait=True)
+    handoff_id = handoff.submit(cv.lab, args.agent, " ".join(args.task), args.cwd, timeout=cv.config.handoff_timeout, wait=True,
+                                runner=cv.config.handoff_runner)
     print(handoff.describe(cv.lab, handoff_id, with_result=True))
     return 0
 
@@ -728,8 +752,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--judge", default="", help="default: the strongest model from another vendor")
     p.add_argument("-n", type=int, default=10)
     p.set_defaults(func=cmd_replay)
-    p = sub.add_parser("handoff", help="a task to Claude Code or Codex (or: handoff status ID, handoff result ID)")
-    p.add_argument("agent", choices=("claude-code", "codex", "status", "result"))
+    p = sub.add_parser("handoff", help="a task to Claude Code or Codex (or: handoff status ID, handoff result ID, handoff stop ID)")
+    p.add_argument("agent", choices=("claude-code", "codex", "status", "result", "stop"))
     p.add_argument("task", nargs="*")
     p.add_argument("--cwd", default=".")
     p.set_defaults(func=cmd_handoff)

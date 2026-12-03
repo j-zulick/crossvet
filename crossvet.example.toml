@@ -76,6 +76,11 @@ shadow = false           # a cheaper model also answers a sample of judged quest
 shadow_sample = 0.05
 shadow_model = ""        # "" = the cheapest model in the quick slot
 
+# Handoffs to Claude Code and Codex (`crossvet handoff`, the handoff_* tools).
+[handoff]
+runner = "builtin"       # builtin: inside Crossvet, lost if it restarts | herdr: a Herdr terminal (needs `hc`) that survives it
+timeout_seconds = 900    # a handoff running longer is ended
+
 # Where the log is kept ("" = CROSSVET_DB, else ~/.local/share/crossvet/chat.db)
 # [store]
 # path = ""

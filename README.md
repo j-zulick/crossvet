@@ -31,7 +31,7 @@ Shortened: the typed lines sit next to the answers and the `/cost` table is summ
 ## Quick start
 
 ```bash
-uv tool install "git+https://github.com/j-zulick/crossvet@v3.6.2"
+uv tool install "git+https://github.com/j-zulick/crossvet@v3.7.0"
 mkdir -p ~/.config/crossvet && touch ~/.config/crossvet/.env
 crossvet doctor
 ```
@@ -83,18 +83,18 @@ The guide, with real runs and benchmark results: [Routing and evaluation](docs/R
 
 ## Tested with real API calls
 
-`tests/live/` calls the real APIs (`CROSSVET_LIVE=1 uv run pytest tests/live`). The [run of 2026-11-27](docs/live-runs/2026-11-27-v3.6.1.md) passed all 26 checks with OpenAI, Anthropic and Langfuse keys, for **$0.088**. For the one-chat path:
+`tests/live/` calls the real APIs (`CROSSVET_LIVE=1 uv run pytest tests/live`). The [run of 2026-12-03](docs/live-runs/2026-12-03-v3.7.0.md) on 3.7.0 passed all 31 checks with OpenAI, Anthropic and Langfuse keys, for **$0.070**, including the three December models and two checks against a real Herdr. For the one-chat path:
 
-- each of six models answered when named; through the server, `/model` switched vendors mid-conversation, the answer streamed, and `/cost` showed both;
+- each of nine models answered when named; through the server, `/model` switched vendors mid-conversation, the answer streamed, and `/cost` showed both;
 - agents' tool calls round-tripped (call `lookup_vin`, send the result, get the price) with Claude Sonnet, GPT-6.1 Sol and GPT-6 Luna, including streamed loops with two tool calls at once;
 - `crossvet serve`, started as its own process, answered `/health` and an HTTP request;
 - a per-call cap and a rejected key stopped calls before they were made; the MCP server listed its 16 tools and answered.
 
-The checks for routing, review and scoring in the same run are listed in the [guide](docs/ROUTING-AND-EVALUATION.md#tested-with-real-api-calls). Not tested live yet: the Hermes, Cursor, Claude Code and Codex apps themselves (and the plugin and skills inside them), scoring over weeks of real traffic, a launchd agent loaded on macOS, the container image, handoffs, Google, xAI, OpenRouter and local models.
+The checks for routing, review and scoring in the same run are listed in the [guide](docs/ROUTING-AND-EVALUATION.md#tested-with-real-api-calls). Not tested live yet: the Hermes, Cursor, Claude Code and Codex apps themselves (and the plugin and skills inside them), scoring over weeks of real traffic, a launchd agent loaded on macOS, the container image, a Herdr handoff with a real Claude Code or Codex session, xAI, OpenRouter and local models. Google answered through `crossvet ask` on 2026-12-02 ([notes](docs/live-runs/2026-12-03-v3.7.0.md#google-separately-2026-12-02-2027-and-2037-et)).
 
 ## Project layout
 
-About 6,000 lines of Python in 22 modules, with 224 offline tests (some built from replies recorded from the real APIs) and 26 live ones. Three dependencies (httpx, the MCP Python SDK, python-dotenv); Python 3.11 to 3.13.
+About 6,000 lines of Python in 23 modules, with 235 offline tests (some built from replies recorded from the real APIs) and 26 live ones. Three dependencies (httpx, the MCP Python SDK, python-dotenv); Python 3.11 to 3.13.
 
 | File | What it does |
 |---|---|

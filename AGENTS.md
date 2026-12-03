@@ -19,8 +19,9 @@ Crossvet is one chat, any model: you use Claude, ChatGPT, Gemini, Grok or a loca
 - `integrations/`: the Claude Code plugin (`.claude-plugin/marketplace.json` at the root lists it), Codex and Hermes skills
 - `src/crossvet/score.py`: the opt-in judge, shadow answers, calibration against ratings, the leaderboard
 - `src/crossvet/service.py`: launchd agents and systemd units for the server and the weekly job; `Dockerfile`, `compose.yaml`, `docs/DEPLOY.md`
-- `src/crossvet/tuning.py`: proposals from ratings and scores, `tune auto` with rollback; `integrations/n8n/`, `integrations/windmill/`: the weekly job; `src/crossvet/langfuse.py`: sync; `src/crossvet/care.py`: export, report, dashboard, backup, restore, prune; `src/crossvet/handoff.py`: Claude Code and Codex
+- `src/crossvet/tuning.py`: proposals from ratings and scores, `tune auto` with rollback; `integrations/n8n/`, `integrations/windmill/`: the weekly job; `src/crossvet/langfuse.py`: sync; `src/crossvet/care.py`: export, report, dashboard, backup, restore, prune; `src/crossvet/handoff.py`: Claude Code and Codex, inside Crossvet or in a Herdr terminal (`[handoff] runner`)
 - `src/crossvet/config.py`: default model, short names, menu, slots, routes, router settings, prices (a dated built-in table), limits, `.env` loading
+- `src/crossvet/status.py`: status reports to the terminal (OSC 7501) from `chat` and `ask`; finds Herdr's `hc` for `doctor`
 - `src/crossvet/store.py`: the local log (SQLite, append-only)
 - `src/crossvet/cli.py`: the `crossvet` command
 - `tests/unit/`: offline tests (no keys, no network), some built from replies recorded from the real APIs (`tests/unit/fixtures/`, no keys, encrypted reasoning shortened); `tests/live/`: real API calls, skipped unless `CROSSVET_LIVE=1`
