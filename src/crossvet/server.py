@@ -40,12 +40,13 @@ from collections.abc import Iterator
 from typing import Any
 
 from crossvet import __version__, routing
-from crossvet.core import Answer, BudgetExceeded, Crossvet
+from crossvet.core import Answer, BudgetExceeded, Crossvet, last_user_text
 from crossvet.providers import AccountError, ProviderError, text_of
 
 LOCAL_HOSTS = ("127.0.0.1", "localhost", "::1")
 MIN_TOKEN_CHARS = 16
 FAIL_DELAY_SECONDS = 1.0  # pause before answering a wrong or missing token
+WEB_SUFFIX = ":web"  # auto:web, haiku:web ...: ground the request in web sources from SerpVet
 COMMANDS = ("/model", "/models", "/cost", "/help", "/why", "/good", "/bad", "/retry")
 HELP = ("Crossvet commands: /model NAME (use NAME in this conversation; auto lets Crossvet choose), /model (show it), "
         "/models (list them), /cost (spend here and today), /why (why auto chose), /good or /bad [note] (rate the last "
@@ -158,6 +159,8 @@ def info(answer: Answer) -> dict[str, Any]:
         extra["decision"] = {k: answer.decision[k] for k in ("slot", "kind", "reason", "steps")}
     if answer.dropped:
         extra["dropped"] = answer.dropped  # request fields the vendor's API had no place for
+    if answer.grounding is not None:  # web sources from SerpVet (:web, or [serpvet] auto_fresh)
+        extra["sources"] = [{"n": x.n, "title": x.title, "url": x.url} for x in answer.grounding.sources]
     return extra
 
 
@@ -195,6 +198,10 @@ def create_app(cv: Crossvet | None = None, token: str | None = None):
         if not allowed(request):
             return await denied()
         ids = ["default", *cv.config.menu(), *cv.config.names, *routing.menu_names()]
+        from crossvet import serpvet
+
+        if serpvet.configured(cv.config):  # the same names with web sources from SerpVet
+            ids += [f"{i}{WEB_SUFFIX}" for i in ("default", "auto", *cv.config.names)]
         return JSONResponse({"object": "list", "data": [{"id": i, "object": "model", "owned_by": "crossvet"} for i in ids]})
 
     def whole(text: str, model: str, extra: dict[str, Any], usage: dict[str, int], stream: bool,
@@ -288,12 +295,30 @@ def create_app(cv: Crossvet | None = None, token: str | None = None):
         app = request.headers.get("x-crossvet-app", "api")[:40]
         stream = bool(body.get("stream"))
         model_name = chosen_model(messages, requested)
+        web = model_name.endswith(WEB_SUFFIX)
+        if web:
+            model_name = model_name[: -len(WEB_SUFFIX)] or "default"
         try:
             if is_command(messages[-1]):
                 text = await run_in_threadpool(command, cv, messages, requested, thread)
                 zero = {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}
                 return whole(text, "crossvet", {"command": text_of(messages[-1]["content"]).split()[0]}, zero, stream)
             sent = without_commands(messages)
+            grounding = None
+            if web:
+                from crossvet import serpvet
+
+                try:
+                    grounding = await run_in_threadpool(lambda: cv.ground(query=last_user_text(sent)[:300]))
+                except serpvet.SerpVetError as exc:
+                    return error(502, f"web sources ({WEB_SUFFIX}): {exc}", "serpvet_error")
+            else:
+                grounding = await run_in_threadpool(cv.auto_grounding, sent)
+            if grounding is not None and wants_relay(body):  # an agent's request: the sources go in as a system message
+                from crossvet import serpvet
+
+                sent = serpvet.grounded_messages(sent, grounding)
+                grounding = None
             if wants_relay(body) and stream:
                 deltas = cv.relay_stream(model_name, {**body, "messages": sent}, thread=thread, app=app)
                 first = await run_in_threadpool(next, deltas, None)  # errors before any output become HTTP errors
@@ -304,10 +329,10 @@ def create_app(cv: Crossvet | None = None, token: str | None = None):
                 return whole(answer.text, answer.model, info(answer), usage_of(answer), stream, answer.tool_calls,
                              str(choice.get("finish_reason") or "stop"))
             if stream:
-                pieces = cv.ask_stream(model_name, sent, thread=thread, app=app)
+                pieces = cv.ask_stream(model_name, sent, thread=thread, app=app, grounding=grounding)
                 first = await run_in_threadpool(next, pieces, None)  # errors before any text become HTTP errors
                 return StreamingResponse(streamed(first, pieces, cv.label(model_name)), media_type="text/event-stream")
-            answer = await run_in_threadpool(cv.ask, model_name, sent, thread=thread, app=app)
+            answer = await run_in_threadpool(lambda: cv.ask(model_name, sent, thread=thread, app=app, grounding=grounding))
         except BudgetExceeded as exc:
             return error(429, str(exc), "budget_exceeded")
         except AccountError as exc:

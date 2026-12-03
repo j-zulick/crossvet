@@ -4,6 +4,20 @@ All notable changes to Crossvet. Versions follow [Semantic Versioning](https://s
 
 ## [Unreleased]
 
+## [3.8.0] - 2026-12-03
+
+Crossvet can answer from the live web through SerpVet, with every page quoted as untrusted text and every call visible in Langfuse.
+
+### Added
+- Optional web evidence from SerpVet (`SERPVET_URL`, `SERPVET_TOKEN`, `[serpvet]`; off by default): `/web` and `/read` in `crossvet chat`, `crossvet ask --web`, the model suffix `:web` on the server, `[serpvet] auto_fresh` for requests about something current, the MCP tools `web_search`, `read_page`, `research` and `verify_quote`, a `serpvet:` line in `crossvet doctor`, and SerpVet calls as tool spans in Langfuse. Web text goes into prompts as fenced, quoted, untrusted material. Searches use the open engines unless a request asks for Google (`crossvet ask --web --sources both`). No Crossvet command calls SerpVet's paid answer-engine tools (`serp`, `track`) on its own; a 403 for them says which grant they need. [docs/SERPVET.md](docs/SERPVET.md)
+- Built-in model `google:gemini-3.7-flash` ($0.75 / $1M input, $3.75 / $1M output: Google's introductory price to 2026-12-31; it becomes $1.50 / $7.50 on 2027-01-01), called live on 2026-12-02, so spend caps count Gemini calls. Listed only when `GOOGLE_API_KEY` is set; no short name, and slots and the default are unchanged.
+- [docs/live-runs/2026-12-03-v3.8.0.md](docs/live-runs/2026-12-03-v3.8.0.md): this release's live run (36 of 36, $0.077, including four checks against SerpVet 0.31.0), recorded as the offline fixture `tests/unit/fixtures/serpvet-0.31.0-live-2026-12-03.json`; [docs/live-runs/2026-12-03-hermes.md](docs/live-runs/2026-12-03-hermes.md): Hermes chatting through `crossvet serve`.
+- `crossvet doctor` names SerpVet's engines (and which are cooling down) for SerpVet 0.31's engine records.
+
+### Changed
+- httpx 0.29.0 in `uv.lock` (Dependabot #39). The dependency range (`httpx>=0.24.0`) is unchanged.
+- Offline tests clear `LANGFUSE_*` and `GEMINI_API_KEY` too, so a shell with a credentials file loaded can't make them talk to a real Langfuse.
+
 ## [3.7.0] - 2026-12-03
 
 Handoffs can run in a Herdr terminal you can watch, Crossvet reports its status to the terminal, and the model table is refreshed for December.

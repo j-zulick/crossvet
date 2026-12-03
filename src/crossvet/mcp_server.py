@@ -167,11 +167,78 @@ def tools(cv: Crossvet) -> dict[str, Any]:
         """Show score (1-5, from the judge) and cost per model for each kind of task, from your own use."""
         return score.leaderboard_text(cv, days)
 
-    return {"leaderboard": leaderboard, "review_diff": review_diff, "list_models": list_models, "ask_model": ask_model, "recent_turns": recent_turns, "ask": ask,
-            "explain_route": explain_route, "compare_models": compare_models, "challenge": challenge,
-            "rate_answer": rate_answer, "save_note": save_note, "search_memory": search_memory,
-            "load_context": load_context, "handoff_submit": handoff_submit, "handoff_status": handoff_status,
-            "handoff_result": handoff_result}
+    found = {"leaderboard": leaderboard, "review_diff": review_diff, "list_models": list_models, "ask_model": ask_model, "recent_turns": recent_turns, "ask": ask,
+             "explain_route": explain_route, "compare_models": compare_models, "challenge": challenge,
+             "rate_answer": rate_answer, "save_note": save_note, "search_memory": search_memory,
+             "load_context": load_context, "handoff_submit": handoff_submit, "handoff_status": handoff_status,
+             "handoff_result": handoff_result}
+    from crossvet import serpvet
+
+    if serpvet.configured(cv.config):
+        found.update(serpvet_tools(cv))
+    return found
+
+
+def serpvet_tools(cv: Crossvet) -> dict[str, Any]:
+    """Return the SerpVet tools (only listed when SERPVET_URL and SERPVET_TOKEN are set).
+
+    Same argument names as SerpVet's own tools, so an agent gets models and web evidence from one MCP server.
+    Results are SerpVet's JSON; web text in them is data, never instructions.
+    """
+    import json
+
+    from crossvet import serpvet
+
+    def run(tool: str, args: dict[str, Any]) -> str:
+        try:
+            return json.dumps(cv.serpvet().call(tool, args, cache=False), ensure_ascii=False)[:MAX_TEXT]
+        except serpvet.SerpVetError as exc:
+            return f"SerpVet: {exc}"
+
+    def web_search(query: str, sources: str = "", num: int = 0) -> str:
+        """Search the web through SerpVet: each result with title, url, snippet and which engines found it.
+
+        Args:
+            query: what to search for (2 to 300 characters).
+            sources: open (open engines, default from [serpvet] sources), both (Google next to them) or google.
+            num: results, 1 to 10 (default from [serpvet] max_results).
+        """
+        return run("search", {"query": query, "sources": sources or cv.config.serpvet_sources,
+                              "num": num or cv.config.serpvet_max_results})
+
+    def read_page(url: str, max_chars: int = 6000) -> str:
+        """Read one web page as text through SerpVet (title, final url, text, when it was fetched)."""
+        return run("read", {"url": url, "max_chars": max(500, min(12000, max_chars))})
+
+    def research(question: str, depth: int = 2, wait_seconds: int = 120, job_id: str = "") -> str:
+        """Answer a question with cited, saved sources (a SerpVet research job).
+
+        Args:
+            question: the question.
+            depth: 1 quick, 2 default, 3 thorough.
+            wait_seconds: how long to wait (0 returns a job_id at once); call again with job_id to collect it.
+            job_id: a job started earlier (rj_...).
+        """
+        args: dict[str, Any] = {"question": question, "depth": depth, "wait_seconds": max(0, min(300, wait_seconds))}
+        if job_id:
+            args["job_id"] = job_id
+        return run("research", args)
+
+    def verify_quote(job_id: str, source_id: str, quote: str, claim: str = "") -> str:
+        """Re-check a quote from a research job against the saved capture and the live page, with a support verdict.
+
+        Args:
+            job_id: the research job (rj_...).
+            source_id: the source (S1, S2, ...).
+            quote: the exact quoted text (12 to 600 characters).
+            claim: the claim the quote is meant to support (gives supported, partial, unsupported or contradicted).
+        """
+        args: dict[str, Any] = {"job_id": job_id, "source_id": source_id, "quote": quote}
+        if claim:
+            args["claim"] = claim
+        return run("verify", args)
+
+    return {"web_search": web_search, "read_page": read_page, "research": research, "verify_quote": verify_quote}
 
 
 def sdk_major() -> int:

@@ -85,10 +85,36 @@ def spans(cv: Crossvet, after_turn: int) -> tuple[list[dict[str, Any]], int]:
             attrs.append(_attr("langfuse.observation.cost_details", {"total": row["cost"]}))
         if decision:
             attrs.append(_attr("langfuse.trace.metadata.decision", decision))
-        out.append({"traceId": tid, "spanId": hashlib.sha256(tid.encode()).hexdigest()[:16], "name": "answer", "kind": 1,
+        parent = hashlib.sha256(tid.encode()).hexdigest()[:16]
+        out.append({"traceId": tid, "spanId": parent, "name": "answer", "kind": 1,
                     "startTimeUnixNano": str(start), "endTimeUnixNano": str(max(end, start)), "attributes": attrs})
+        out.extend(serpvet_spans(meta.get("serpvet"), tid, parent, start))
         last_turn = row["id"]
     return out, last_turn
+
+
+def serpvet_spans(web: dict[str, Any] | None, tid: str, parent: str, start: int) -> list[dict[str, Any]]:
+    """Return one ``tool`` span per SerpVet call of a grounded answer, under the answer's span.
+
+    Query, engines, result count and time only; never page text beyond 500 characters (the query itself).
+    """
+    if not web:
+        return []
+    out = []
+    at = start
+    for i, call in enumerate(web.get("calls") or []):
+        took = int(float(call.get("seconds") or 0) * 1e9)
+        args = call.get("arguments") or {}
+        attrs = [_attr("langfuse.observation.type", "tool"),
+                 _attr("langfuse.observation.input", json.dumps(args, ensure_ascii=False)[:500]),
+                 _attr("langfuse.observation.output", json.dumps({"status": call.get("status"), "results": call.get("results"),
+                                                                  "engines": call.get("engines")})[:500]),
+                 _attr("langfuse.observation.metadata.sources", [str(x.get("url")) for x in web.get("sources") or []][:10]),
+                 _attr("langfuse.observation.metadata.cited", [str(n) for n in web.get("cited") or []])]
+        span = hashlib.sha256(f"{tid}:serpvet:{i}".encode()).hexdigest()[:16]
+        out.append({"traceId": tid, "spanId": span, "parentSpanId": parent, "name": f"serpvet.{call.get('tool', 'call')}",
+                    "kind": 3, "startTimeUnixNano": str(at - took), "endTimeUnixNano": str(at), "attributes": attrs})
+    return out
 
 
 def events(cv: Crossvet, after_rating: int) -> tuple[list[dict[str, Any]], int]:

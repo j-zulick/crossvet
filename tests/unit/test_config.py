@@ -88,7 +88,9 @@ def test_built_in_settings_follow_the_keys_you_have(monkeypatch):
     assert cfg.names["gpt"] == "openai:gpt-6.1-sol" and "claude" not in cfg.names
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test")
     assert builtin().default_model == "anthropic:claude-sonnet-5-5"
-    assert set(builtin().models) == set(KNOWN)
+    assert "google:gemini-3.7-flash" not in builtin().models
+    monkeypatch.setenv("GOOGLE_API_KEY", "g-test")
+    assert set(builtin().models) == set(KNOWN) and builtin().default_model == "anthropic:claude-sonnet-5-5"
 
 
 def test_init_output_reads_back_as_the_same_settings(monkeypatch):

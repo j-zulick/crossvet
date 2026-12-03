@@ -12,6 +12,7 @@ from crossvet.config import (
     LIMIT_KEYS,
     ROUTER_KEYS,
     SCORE_KEYS,
+    SERPVET_KEYS,
     SLOTS,
     TOP_KEYS,
 )
@@ -35,8 +36,13 @@ def test_http_paths(cv):
     assert listed("http") == {r.path for r in server.create_app(cv, token="").routes}
 
 
-def test_mcp_tools(cv):
+def test_mcp_tools(cv, monkeypatch):
+    monkeypatch.delenv("SERPVET_URL", raising=False)
+    monkeypatch.delenv("SERPVET_TOKEN", raising=False)
     assert listed("mcp-tools") == set(mcp_server.tools(cv))
+    monkeypatch.setenv("SERPVET_URL", "https://serpvet.example")
+    monkeypatch.setenv("SERPVET_TOKEN", "t" * 32)
+    assert set(mcp_server.tools(cv)) == listed("mcp-tools") | listed("mcp-tools-serpvet")
 
 
 def test_example_settings_use_every_key_and_parse():
@@ -46,6 +52,7 @@ def test_example_settings_use_every_key_and_parse():
     assert set(data) | {"prices", "store", "lab"} == TOP_KEYS
     assert set(data["limits"]) == LIMIT_KEYS and set(data["handoff"]) == HANDOFF_KEYS
     assert set(data["router"]) == ROUTER_KEYS and set(data["slots"]) == set(SLOTS) and set(data["score"]) == SCORE_KEYS
+    assert set(data["serpvet"]) == SERPVET_KEYS
     parse(data, "example")
 
 

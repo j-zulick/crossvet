@@ -35,11 +35,14 @@ KNOWN: dict[str, tuple[float, float, tuple[str, ...]]] = {
     "openai:gpt-6-luna": (0.10, 0.50, ("luna",)),
     "openai:gpt-6.2-astra": (8.0, 40.0, ("astra",)),
     "openai:gpt-6.2-sol": (2.0, 10.0, ()),
+    # Google's introductory price to 2026-12-31; $1.50 / $7.50 from 2027-01-01 (cloud.google.com Vertex AI pricing, 2026-12-02)
+    "google:gemini-3.7-flash": (0.75, 3.75, ()),
 }
 # The built-in default: the first of these your keys can call.
 DEFAULT_ORDER = ("anthropic:claude-sonnet-5-5", "openai:gpt-6.1-terra")
 DEFAULT_ALIASES = ("", "default", "crossvet")
-TOP_KEYS = {"default_model", "models", "names", "prices", "limits", "store", "slots", "routes", "router", "lab", "score", "handoff"}
+TOP_KEYS = {"default_model", "models", "names", "prices", "limits", "store", "slots", "routes", "router", "lab", "score", "handoff",
+            "serpvet"}
 SLOTS = ("quick", "balanced", "strong", "long", "vision", "reviewer", "private")
 GOALS = ("auto", "best", "cheapest", "fastest")
 # Which slot each kind of task starts in (classify.py names the kinds).
@@ -58,6 +61,8 @@ ROUTER_KEYS = {"goal", "escalate", "max_steps", "private_auto", "long_chars", "u
 SCORE_KEYS = {"enabled", "sample", "judge", "max_usd_per_day", "apps", "shadow", "shadow_sample", "shadow_model"}
 HANDOFF_KEYS = {"runner", "timeout_seconds"}
 HANDOFF_RUNNERS = ("builtin", "herdr")
+SERPVET_KEYS = {"url", "auto_fresh", "sources", "max_results"}
+SERPVET_SOURCES = ("open", "both", "google")
 LIMIT_KEYS = {"max_usd_per_day", "max_usd_per_call", "max_output_tokens", "timeout_seconds", "max_request_bytes"}
 
 
@@ -78,6 +83,10 @@ class Config:
     lab: str = ""                      # "" = CROSSVET_LAB_DB, else lab.db next to the log
     handoff_runner: str = "builtin"    # [handoff] runner: builtin (inside Crossvet) | herdr (a Herdr terminal)
     handoff_timeout: float = 900.0     # [handoff] timeout_seconds: a handoff running longer is ended
+    serpvet_url: str = ""              # [serpvet] url: "" = SERPVET_URL; web evidence is off unless a URL and token are set
+    serpvet_auto_fresh: bool = False   # [serpvet] auto_fresh: ground requests classified "fresh" automatically
+    serpvet_sources: str = "open"      # [serpvet] sources: open (keeps Google's daily budget) | both | google
+    serpvet_max_results: int = 5       # [serpvet] max_results: sources put in a grounded prompt (1-10)
     slots: dict[str, list[str]] = field(default_factory=dict)  # [slots]: slot -> models, first callable goes first
     routes: dict[str, str] = field(default_factory=lambda: dict(DEFAULT_ROUTES))  # [routes]: kind of task -> slot
     goal: str = "auto"                 # [router] goal: auto (slot order) | best | cheapest | fastest
@@ -287,6 +296,22 @@ def parse(data: dict, source: str = "settings") -> Config:
         cfg.handoff_runner = handoff["runner"]
     if "timeout_seconds" in handoff:
         cfg.handoff_timeout = _number(handoff["timeout_seconds"], "[handoff] timeout_seconds", source) or 900.0
+    sv = data.get("serpvet") or {}
+    if set(sv) - SERPVET_KEYS:
+        raise ValueError(f"unknown [serpvet] setting(s) in {source}: {', '.join(sorted(set(sv) - SERPVET_KEYS))}")
+    if "url" in sv:
+        cfg.serpvet_url = str(sv["url"]).strip().rstrip("/")
+    if "auto_fresh" in sv:
+        cfg.serpvet_auto_fresh = bool(sv["auto_fresh"])
+    if "sources" in sv:
+        if sv["sources"] not in SERPVET_SOURCES:
+            raise ValueError(f"[serpvet] sources in {source} must be one of {', '.join(SERPVET_SOURCES)}, not {sv['sources']!r}")
+        cfg.serpvet_sources = sv["sources"]
+    if "max_results" in sv:
+        n = int(_number(sv["max_results"], "[serpvet] max_results", source))
+        if not 1 <= n <= 10:
+            raise ValueError(f"[serpvet] max_results in {source} must be 1 to 10, not {n}")
+        cfg.serpvet_max_results = n
     if cfg.default_model:
         cfg.resolve(cfg.default_model)  # raises when it points nowhere
     return cfg

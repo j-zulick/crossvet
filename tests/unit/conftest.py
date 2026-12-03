@@ -13,7 +13,9 @@ from crossvet.providers import Reply
 from crossvet.store import Store
 
 KEYS = ("OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GOOGLE_API_KEY", "XAI_API_KEY", "OPENROUTER_API_KEY", "LOCAL_BASE_URL",
-        "LOCAL_API_KEY", "OLLAMA_BASE_URL", "CROSSVET_CONFIG", "CROSSVET_DB", "CROSSVET_TOKEN")
+        "LOCAL_API_KEY", "OLLAMA_BASE_URL", "CROSSVET_CONFIG", "CROSSVET_DB", "CROSSVET_TOKEN", "SERPVET_URL", "SERPVET_TOKEN",
+        # A shell that loads a credentials file can set these; tests must never see (or send to) a real Langfuse.
+        "LANGFUSE_PUBLIC_KEY", "LANGFUSE_SECRET_KEY", "LANGFUSE_HOST", "LANGFUSE_BASE_URL", "GEMINI_API_KEY")
 
 SETTINGS = {
     "default_model": "sonnet",

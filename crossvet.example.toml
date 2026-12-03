@@ -81,6 +81,13 @@ shadow_model = ""        # "" = the cheapest model in the quick slot
 runner = "builtin"       # builtin: inside Crossvet, lost if it restarts | herdr: a Herdr terminal (needs `hc`) that survives it
 timeout_seconds = 900    # a handoff running longer is ended
 
+# Web evidence from SerpVet (optional; docs/SERPVET.md). Off unless a URL and SERPVET_TOKEN are set.
+[serpvet]
+url = ""                 # e.g. "https://api.serpvet.com"; "" = SERPVET_URL. The token only comes from SERPVET_TOKEN
+auto_fresh = false       # ground requests classified "fresh" (something current) automatically; /web is always explicit
+sources = "open"         # open (keeps Google's daily budget) | both | google
+max_results = 5          # sources put in a grounded prompt (1-10)
+
 # Where the log is kept ("" = CROSSVET_DB, else ~/.local/share/crossvet/chat.db)
 # [store]
 # path = ""

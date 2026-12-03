@@ -58,13 +58,15 @@ class Answer:
     tool_calls: list[dict[str, Any]] = field(default_factory=list)
     dropped: list[str] = field(default_factory=list)
     decision: dict[str, Any] | None = None  # set when Crossvet chose the model (auto, a slot or a goal)
+    grounding: Any = None  # a serpvet.Grounding when the answer was grounded in web sources
 
     def footer(self) -> str:
         """One line: model, tokens, cost and time (and the slot, when Crossvet chose)."""
         cost = "price unknown" if self.cost is None else f"${self.cost:.4f}"
         note = " · stopped at the output limit" if self.truncated else " · the answer was cut off" if self.stop == "error" else ""
         chose = f" · auto: {self.decision['slot']} slot, /why explains" if self.decision else ""
-        return f"{self.model} · {self.input_tokens} in / {self.output_tokens} out · {cost} · {self.seconds:.1f} s{note}{chose}"
+        web = f" · {len(self.grounding.sources)} web sources" if self.grounding is not None else ""
+        return f"{self.model} · {self.input_tokens} in / {self.output_tokens} out · {cost} · {self.seconds:.1f} s{note}{chose}{web}"
 
 
 Streamer = Callable[[str, list[dict[str, Any]], int], Iterator["str | Reply"]]
@@ -161,7 +163,8 @@ class Crossvet:
     def _tries(self, decision: routing.Decision) -> list[str]:
         return list(decision.ladder)  # routing.decide already keeps only the models escalation may try
 
-    def _auto_stream(self, name: str, messages: list[dict[str, Any]], thread: str, app: str) -> Iterator[str | Answer]:
+    def _auto_stream(self, name: str, messages: list[dict[str, Any]], thread: str, app: str,
+                     grounding: Any = None) -> Iterator[str | Answer]:
         decision = self.decide(name, messages)
         tries, steps = self._tries(decision), []
         for i, model in enumerate(tries):
@@ -169,7 +172,7 @@ class Crossvet:
             held: list[str] = []  # JSON answers are held back until they are checked
             started, answer = False, None
             try:
-                for item in self.ask_stream(model, messages, thread=thread, app=app):
+                for item in self.ask_stream(model, messages, thread=thread, app=app, grounding=grounding):
                     if isinstance(item, Answer):
                         answer = item
                     elif decision.wants_json:
@@ -197,20 +200,27 @@ class Crossvet:
     # --- asking ---
 
     def ask_stream(self, model_name: str | None, messages: list[dict[str, Any]], *, thread: str | None = None,
-                   app: str = "api") -> Iterator[str | Answer]:
+                   app: str = "api", grounding: Any = None) -> Iterator[str | Answer]:
         """Stream the answer: each piece of text, then the logged :class:`Answer`.
 
-        A named model answers, or Crossvet chooses when the name is auto, a slot or a goal.
+        A named model answers, or Crossvet chooses when the name is auto, a slot or a goal. With ``grounding``
+        (a :class:`crossvet.serpvet.Grounding`), the web sources go into the prompt as quoted, untrusted text and the
+        turn log keeps which sources were used.
         """
         if routing.is_auto(model_name):
-            yield from self._auto_stream(str(model_name), messages, thread or new_thread(), app)
+            yield from self._auto_stream(str(model_name), messages, thread or new_thread(), app, grounding)
             return
         model = self.config.resolve(model_name)
-        self.check(model, "".join(text_of(m.get("content")) for m in messages))
+        sent = messages
+        if grounding is not None:
+            from crossvet import serpvet
+
+            sent = serpvet.grounded_messages(messages, grounding)
+        self.check(model, "".join(text_of(m.get("content")) for m in sent))
         thread = thread or new_thread()
         reply: Reply | None = None
         try:
-            for item in self.streamer(model, messages, self.config.max_output_tokens):
+            for item in self.streamer(model, sent, self.config.max_output_tokens):
                 if isinstance(item, Reply):
                     reply = item
                 else:
@@ -220,13 +230,13 @@ class Crossvet:
             raise
         if reply is None:
             raise providers.ProviderError(f"{model} returned no answer")
-        yield self._log(model, last_user_text(messages), reply, thread, app)
+        yield self._log(model, last_user_text(messages), reply, thread, app, grounding=grounding)
 
     def ask(self, model_name: str | None, messages: list[dict[str, Any]], *, thread: str | None = None,
-            app: str = "api") -> Answer:
+            app: str = "api", grounding: Any = None) -> Answer:
         """Ask the named model and return the whole :class:`Answer`."""
         answer = None
-        for item in self.ask_stream(model_name, messages, thread=thread, app=app):
+        for item in self.ask_stream(model_name, messages, thread=thread, app=app, grounding=grounding):
             if isinstance(item, Answer):
                 answer = item
         assert answer is not None  # noqa: S101 - ask_stream always ends with an Answer
@@ -321,9 +331,55 @@ class Crossvet:
             raise providers.ProviderError(f"{model} returned no answer")
         yield self._log(model, last_user_text(sent["messages"]), reply, thread or new_thread(), app)
 
+    # --- web evidence (SerpVet, optional) ---
+
+    def serpvet(self) -> Any:
+        """Return a SerpVet client from the settings and environment; raise serpvet.NotConfigured when not set up."""
+        from crossvet import serpvet
+
+        client = getattr(self, "_serpvet", None)
+        if client is None:
+            client = serpvet.Client.from_config(self.config)
+            self._serpvet = client
+        client.new_turn()
+        return client
+
+    def ground(self, *, query: str = "", url: str = "", sources: str = "") -> Any:
+        """Search the web for ``query`` (or read ``url``) through SerpVet and return the turn's grounding.
+
+        ``sources`` overrides ``[serpvet] sources`` for this request (``both`` or ``google`` spend SerpVet's shared
+        Google budget, so only a request that asks for Google should use them).
+        """
+        from crossvet import serpvet
+
+        client = self.serpvet()
+        if url:
+            return serpvet.read(client, url)
+        return serpvet.search(client, query, sources=sources or self.config.serpvet_sources,
+                              max_results=self.config.serpvet_max_results)
+
+    def auto_grounding(self, messages: list[dict[str, Any]]) -> Any:
+        """With ``[serpvet] auto_fresh`` on and SerpVet set up, ground a request classified ``fresh``; else None.
+
+        A SerpVet failure is not fatal: the request is answered without sources and the reason is kept.
+        """
+        from crossvet import classify, serpvet
+
+        if not self.config.serpvet_auto_fresh or not serpvet.configured(self.config):
+            return None
+        text = last_user_text(messages)
+        if classify.classify(text).kind != "fresh":
+            return None
+        try:
+            g = self.ground(query=text[:300])
+        except serpvet.SerpVetError as exc:
+            g = serpvet.Grounding(query=text[:300], sources=[], status=f"unavailable: {exc}")
+        g.kind = "auto_fresh"
+        return g
+
     # --- logging ---
 
-    def _log(self, model: str, question: str, reply: Reply, thread: str, app: str) -> Answer:
+    def _log(self, model: str, question: str, reply: Reply, thread: str, app: str, grounding: Any = None) -> Answer:
         cost = reply.cost if reply.cost is not None else self.config.cost(model, reply.input_tokens, reply.output_tokens)
         answer = Answer(text=reply.text, model=model, thread=thread, input_tokens=reply.input_tokens,
                         output_tokens=reply.output_tokens, cost=cost, seconds=reply.seconds, truncated=reply.truncated,
@@ -334,6 +390,12 @@ class Crossvet:
                 "served_by": reply.served_by, "stop": reply.stop}
         if reply.dropped:
             meta["dropped"] = reply.dropped
+        if grounding is not None:
+            answer.grounding = grounding
+            meta["serpvet"] = grounding.as_meta()
+            from crossvet import serpvet
+
+            meta["serpvet"]["cited"] = serpvet.cited(reply.text, grounding)
         with self.lock:
             if reply.state:
                 self.store.save_state(model, reply.state)

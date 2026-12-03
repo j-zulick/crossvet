@@ -141,10 +141,22 @@ def cmd_ask(args: argparse.Namespace) -> int:
         print("nothing to ask: give the question as words, or on standard input", file=sys.stderr)
         return 2
     messages = ([{"role": "system", "content": args.system}] if args.system else []) + [{"role": "user", "content": text}]
+    from crossvet import serpvet
+
+    cv = Crossvet()
+    try:
+        web = getattr(args, "web", False) or bool(getattr(args, "sources", ""))
+        grounding = (cv.ground(query=text.strip()[:300], sources=getattr(args, "sources", "") or "") if web
+                     else cv.auto_grounding(messages))
+    except serpvet.SerpVetError as exc:
+        print(f"SerpVet: {exc}", file=sys.stderr)
+        return 1
     status.report("working", stream=sys.stderr)
     try:
-        for item in Crossvet().ask_stream(args.model, messages, app="terminal"):
+        for item in cv.ask_stream(args.model, messages, app="terminal", grounding=grounding):
             if isinstance(item, Answer):
+                if grounding is not None and grounding.sources:
+                    print("\n\n" + serpvet.sources_text(grounding))
                 print(f"\n\n[{item.footer()}]", file=sys.stderr)
             else:
                 print(item, end="", flush=True)
@@ -161,6 +173,7 @@ def cmd_chat(args: argparse.Namespace) -> int:
     cv = Crossvet()
     model = cv.label(args.model)
     thread, messages = new_thread(), []
+    last_grounding = None
     print(f"Crossvet {__version__}: talking to {model}. /model NAME switches, /models lists, /cost, /new, /quit.")
     while True:
         try:
@@ -199,12 +212,35 @@ def cmd_chat(args: argparse.Namespace) -> int:
             continue
         if name == "/help":
             print("/model NAME (auto lets Crossvet choose), /model, /models, /cost, /why, /good, /bad [note], "
-                  "/retry [stronger], /new, /quit")
+                  "/retry [stronger], /web QUESTION, /read URL [QUESTION], /new, /quit")
             continue
         if name == "/why":
             decision = cv.lab.decision(thread=thread)
             print("no answer here was chosen by auto" if decision is None else
                   f"{decision['model']} (kind {decision['kind']}, slot {decision['slot']}): {decision['reason']}")
+            if last_grounding is not None:
+                print(_grounding_why(last_grounding))
+            continue
+        if name in ("/web", "/read"):
+            rest = line.split(None, 1)[1].strip() if len(words) > 1 else ""
+            if not rest:
+                print("/web QUESTION searches the web through SerpVet; /read URL [QUESTION] reads one page")
+                continue
+            from crossvet import serpvet
+
+            try:
+                if name == "/web":
+                    question, grounding = rest, cv.ground(query=rest)
+                else:
+                    url, _, question = rest.partition(" ")
+                    question = question.strip() or "Summarize this page in a few sentences."
+                    grounding = cv.ground(url=url)
+            except serpvet.SerpVetError as exc:
+                print(f"SerpVet: {exc}")
+                continue
+            messages.append({"role": "user", "content": question})
+            if _chat_answer(cv, model, messages, thread, grounding):
+                last_grounding = grounding
             continue
         if name in ("/good", "/bad"):
             last = next((t for t in reversed(cv.store.turns(thread, 200)) if t.role == "assistant"), None)
@@ -244,25 +280,48 @@ def cmd_chat(args: argparse.Namespace) -> int:
             messages.append({"role": "assistant", "content": "".join(pieces)})
             continue
         messages.append({"role": "user", "content": line})
-        print(f"{model}> ", end="", flush=True)
-        status.report("working")
-        try:
-            pieces = []
-            for item in cv.ask_stream(model, messages[-HISTORY_MESSAGES:], thread=thread, app="terminal"):
-                if isinstance(item, Answer):
-                    print(f"\n[{item.footer()}]")
-                else:
-                    pieces.append(item)
-                    print(item, end="", flush=True)
-            messages.append({"role": "assistant", "content": "".join(pieces)})
-            status.report("idle")
-        except KeyboardInterrupt:
-            status.report("clear")
-            raise
-        except (providers.ProviderError, RuntimeError) as exc:
-            status.stopped(exc)
-            messages.pop()
-            print(f"\n{model} did not answer: {exc}\nPick another with /model NAME, or try again.")
+        grounding = cv.auto_grounding(messages[-HISTORY_MESSAGES:])
+        if _chat_answer(cv, model, messages, thread, grounding):
+            last_grounding = grounding
+
+
+def _grounding_why(g) -> str:  # noqa: ANN001 - a serpvet.Grounding
+    how = {"auto_fresh": "automatically ([serpvet] auto_fresh: the request asks for something current)",
+           "read": "by /read", "search": "by /web"}.get(g.kind, g.kind)
+    if not g.sources:
+        return f"web: grounding was tried {how}, but SerpVet returned no sources ({g.status})"
+    urls = "; ".join(f"[{s.n}] {s.url}" for s in g.sources)
+    return f"web: grounded {how} in {len(g.sources)} SerpVet source(s) for {g.query!r}: {urls}"
+
+
+def _chat_answer(cv, model: str, messages: list, thread: str, grounding=None) -> bool:  # noqa: ANN001
+    """Stream one answer in the terminal chat (with web sources when grounded); return whether it answered."""
+    from crossvet import serpvet
+    from crossvet.core import Answer
+
+    print(f"{model}> ", end="", flush=True)
+    status.report("working")
+    try:
+        pieces = []
+        for item in cv.ask_stream(model, messages[-HISTORY_MESSAGES:], thread=thread, app="terminal", grounding=grounding):
+            if isinstance(item, Answer):
+                if grounding is not None and grounding.sources:
+                    print("\n\n" + serpvet.sources_text(grounding))
+                print(f"\n[{item.footer()}]")
+            else:
+                pieces.append(item)
+                print(item, end="", flush=True)
+        messages.append({"role": "assistant", "content": "".join(pieces)})
+        status.report("idle")
+        return True
+    except KeyboardInterrupt:
+        status.report("clear")
+        raise
+    except (providers.ProviderError, RuntimeError) as exc:
+        status.stopped(exc)
+        messages.pop()
+        print(f"\n{model} did not answer: {exc}\nPick another with /model NAME, or try again.")
+        return False
 
 
 def cmd_init(args: argparse.Namespace) -> int:
@@ -322,6 +381,12 @@ def cmd_doctor(_: argparse.Namespace) -> int:
         print(f"log: {exc}")
     hc_path, hc_version = status.herdr()
     print(f"herdr: {hc_version or hc_path} ({hc_path})" if hc_path else "herdr: hc not found (optional)")
+    from crossvet import serpvet
+
+    line = serpvet.doctor_line(cfg, listen=("127.0.0.1", 8788))
+    print(line)
+    if serpvet.configured(cfg) and not line.startswith("serpvet: ok"):
+        problems += 1
     print("ok" if not problems else f"{problems} problem(s)")
     return 0 if not problems else 1
 
@@ -664,6 +729,10 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("ask", help="one question to one model")
     p.add_argument("-m", "--model", default=None, help="provider:model or a short name (default: default_model)")
     p.add_argument("-s", "--system", default="", help="instructions for the model")
+    p.add_argument("--web", action="store_true", help="ground the answer in web sources from SerpVet (docs/SERPVET.md)")
+    p.add_argument("--sources", choices=("open", "both", "google"), default="",
+                   help="with --web: which engines for this question (default [serpvet] sources, normally open; "
+                        "both/google spend SerpVet's shared Google budget)")
     p.add_argument("text", nargs="*", help="the question (default: standard input)")
     p.set_defaults(func=cmd_ask)
     sub.add_parser("models", help="the models you can name").set_defaults(func=cmd_models)

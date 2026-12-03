@@ -31,7 +31,7 @@ Shortened: the typed lines sit next to the answers and the `/cost` table is summ
 ## Quick start
 
 ```bash
-uv tool install "git+https://github.com/j-zulick/crossvet@v3.7.0"
+uv tool install "git+https://github.com/j-zulick/crossvet@v3.8.0"
 mkdir -p ~/.config/crossvet && touch ~/.config/crossvet/.env
 crossvet doctor
 ```
@@ -81,16 +81,20 @@ anthropic:claude-sonnet-5-5 reviewed the change by openai:gpt-6.1-sol: 1 finding
 
 The guide, with real runs and benchmark results: [Routing and evaluation](docs/ROUTING-AND-EVALUATION.md).
 
+## Optional: answers with web evidence (SerpVet)
+
+With [SerpVet](https://github.com/j-zulick/serpvet) set up (`SERPVET_URL`, `SERPVET_TOKEN`), `/web QUESTION` and `/read URL` in `crossvet chat`, `crossvet ask --web` and the model suffix `:web` (`auto:web`, `sonnet:web`) put numbered web sources in the prompt as quoted, untrusted text and list them under the answer; agents get `web_search`, `read_page`, `research` and `verify_quote` over MCP. Off by default; nothing else changes. [docs/SERPVET.md](docs/SERPVET.md)
+
 ## Tested with real API calls
 
-`tests/live/` calls the real APIs (`CROSSVET_LIVE=1 uv run pytest tests/live`). The [run of 2026-12-03](docs/live-runs/2026-12-03-v3.7.0.md) on 3.7.0 passed all 31 checks with OpenAI, Anthropic and Langfuse keys, for **$0.070**, including the three December models and two checks against a real Herdr. For the one-chat path:
+`tests/live/` calls the real APIs (`CROSSVET_LIVE=1 uv run pytest tests/live`). The [run of 2026-12-03](docs/live-runs/2026-12-03-v3.8.0.md) on 3.8.0 passed all 36 checks with OpenAI, Anthropic, Google and Langfuse keys and a SerpVet token, for **$0.077**: the 3.7.0 checks, Gemini 3.7 Flash, and four checks against a real SerpVet (status, an open-engine search, reading a page, a research job with a quote check). For the one-chat path:
 
-- each of nine models answered when named; through the server, `/model` switched vendors mid-conversation, the answer streamed, and `/cost` showed both;
+- each of ten models answered when named; through the server, `/model` switched vendors mid-conversation, the answer streamed, and `/cost` showed both;
 - agents' tool calls round-tripped (call `lookup_vin`, send the result, get the price) with Claude Sonnet, GPT-6.1 Sol and GPT-6 Luna, including streamed loops with two tool calls at once;
 - `crossvet serve`, started as its own process, answered `/health` and an HTTP request;
 - a per-call cap and a rejected key stopped calls before they were made; the MCP server listed its 16 tools and answered.
 
-The checks for routing, review and scoring in the same run are listed in the [guide](docs/ROUTING-AND-EVALUATION.md#tested-with-real-api-calls). Not tested live yet: the Hermes, Cursor, Claude Code and Codex apps themselves (and the plugin and skills inside them), scoring over weeks of real traffic, a launchd agent loaded on macOS, the container image, a Herdr handoff with a real Claude Code or Codex session, xAI, OpenRouter and local models. Google answered through `crossvet ask` on 2026-12-02 ([notes](docs/live-runs/2026-12-03-v3.7.0.md#google-separately-2026-12-02-2027-and-2037-et)).
+The checks for routing, review and scoring in the same run are listed in the [guide](docs/ROUTING-AND-EVALUATION.md#tested-with-real-api-calls). Not tested live yet: the Hermes, Cursor, Claude Code and Codex apps themselves (and the plugin and skills inside them), scoring over weeks of real traffic, a launchd agent loaded on macOS, the container image, a Herdr handoff with a real Claude Code or Codex session, xAI and local models. Google answered through `crossvet ask`, OpenRouter answered one call, and Hermes chatted through `crossvet serve` ([transcript](docs/live-runs/2026-12-03-hermes.md)).
 
 ## Project layout
 
@@ -107,14 +111,15 @@ About 6,000 lines of Python in 23 modules, with 235 offline tests (some built fr
 | `src/crossvet/review.py`, `review_bench.py` | Second-vendor review with findings checked against the diff, fix rounds, decision records; the review benchmarks |
 | `src/crossvet/score.py` | The opt-in judge, shadow answers, calibration against your ratings, the leaderboard |
 | `src/crossvet/multi.py`, `bench.py`, `tuning.py` | Compare, challenge, blind replay; the Sarasota benchmark; route proposals from ratings |
-| `src/crossvet/lab.py`, `store.py`, `care.py`, `langfuse.py`, `handoff.py` | The lab file and the log; report, dashboard, export, backup; Langfuse sync; Claude Code and Codex handoffs |
+| `src/crossvet/lab.py`, `store.py`, `care.py`, `langfuse.py`, `handoff.py` | The lab file and the log; report, dashboard, export, backup; Langfuse sync; Claude Code and Codex handoffs (inside Crossvet or in a Herdr terminal) |
+| `src/crossvet/serpvet.py` | Optional web evidence from SerpVet: search, read, research, quote checks, grounded prompts |
 | `src/crossvet/service.py`, `Dockerfile`, `compose.yaml` | The server at login (launchd, systemd) with an optional weekly job; a container for a server |
 | `src/crossvet/config.py`, `cli.py` | Settings (names, slots, routes, prices, limits); the `crossvet` command |
 | `integrations/` | The Claude Code plugin, skills for Codex and Hermes, and the weekly job for n8n and Windmill |
 
 ## Documentation
 
-[Using Crossvet](docs/CHAT.md) · [Setup](docs/SETUP.md) · [Routing and evaluation](docs/ROUTING-AND-EVALUATION.md) · [Architecture](docs/ARCHITECTURE.md) · [Design decisions](docs/DESIGN-DECISIONS.md) · [Security model](docs/SECURITY-MODEL.md) · [What stays stable](docs/STABILITY.md) · [Running it every day](docs/DEPLOY.md) · [Moving to 3.x](docs/MIGRATING.md) · [Changelog](CHANGELOG.md)
+[Using Crossvet](docs/CHAT.md) · [Setup](docs/SETUP.md) · [Routing and evaluation](docs/ROUTING-AND-EVALUATION.md) · [Architecture](docs/ARCHITECTURE.md) · [Design decisions](docs/DESIGN-DECISIONS.md) · [Security model](docs/SECURITY-MODEL.md) · [What stays stable](docs/STABILITY.md) · [Running it every day](docs/DEPLOY.md) · [Herdr](docs/HERDR.md) · [SerpVet](docs/SERPVET.md) · [Moving to 3.x](docs/MIGRATING.md) · [Changelog](CHANGELOG.md)
 
 ## License
 
