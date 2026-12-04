@@ -35,7 +35,7 @@ Shortened: the typed lines sit next to the answers and the `/cost` table is summ
 ## Quick start
 
 ```bash
-uv tool install "git+https://github.com/j-zulick/crossvet@v3.9.0"
+uv tool install "git+https://github.com/j-zulick/crossvet@v3.10.1"
 mkdir -p ~/.config/crossvet && touch ~/.config/crossvet/.env
 crossvet doctor
 ```
