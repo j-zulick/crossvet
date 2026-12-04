@@ -63,7 +63,7 @@ Every number comes from a published run with its data, script and date.
 - **Chat benchmark** (28 Sarasota dealer cases, six models, $0.48): [2026-11-25](benchmarks/2026-11-25/README.md).
 - **Review benchmark** (twelve planted bugs in Crossvet's own code): five of six reviewers caught all twelve, GPT-6 Luna for $0.002; Claude Opus described the other two without the required severity, so the checks dropped them ($0.16 in all). [2026-11-26](benchmarks/2026-11-26-review/README.md).
 - **Hard set, three runs** (twelve subtler bugs and six clean changes, $0.64): no reviewer raised a false alarm on a clean change; Claude Haiku and GPT-6.1 Terra caught all twelve bugs in every run, Claude Opus only four, and 15 of the 20 misses were findings the checks dropped (mostly a missing severity) rather than bugs left unseen. [2026-11-27](benchmarks/2026-11-27-review-hard-repeat/README.md).
-- **One reviewer or two** (six fictional editorial cases, scripted verdicts, no keys, $0): a second reviewer's change is kept only when its quotes are found in the named source. Replay with `uv run python -m crossvet.two_arm docs/benchmarks/2026-12-04-two-arm`; a changed case or digest stops it. [2026-12-04](benchmarks/2026-12-04-two-arm/README.md).
+- **One reviewer or two** (six fictional editorial cases, scripted verdicts, no keys, $0): a second reviewer's change is kept only when each quote has at least four words and is found in the named source. Replay with `uv run python -m crossvet.two_arm docs/benchmarks/2026-12-04-two-arm`; a case, order or digest that differs from the pinned manifest stops it. [2026-12-04](benchmarks/2026-12-04-two-arm/README.md).
 
   | Case | Key | One verdict | Two, reconciled | Effect |
   |---|---|---|---|---|

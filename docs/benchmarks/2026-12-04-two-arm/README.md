@@ -7,14 +7,14 @@ A keyless comparison on six frozen editorial cases: does a second, independent r
 | Date | 2026-12-04 |
 | Cases | 6 original, fictional editorial cases ([`cases.json`](cases.json)); no real organization, person, price or outcome |
 | Verdicts | **Scripted fixture** ([`verdicts.json`](verdicts.json)): written by hand, not model answers |
-| Answer key | [`answer_key.json`](answer_key.json), read only by the scorer, never part of an arm's input |
+| Answer key | [`answer_key.json`](answer_key.json), read only by the scorer, never part of an arm's input; its digest is pinned in [`manifest.json`](manifest.json) |
 | Tokens | unknown: no model was called |
 | Cost | $0 billed: no provider call, no network |
 | Replay | `uv run python -m crossvet.two_arm docs/benchmarks/2026-12-04-two-arm` (add `--json` for the counts as JSON) |
 
 - **Arm A** issues one verdict per case: approve, revise or hold, with the sources it cites.
-- **Arm B** keeps that verdict and adds a reviewer's independent verdict with its own quotes, made from the same input. Crossvet reconciles them in code ([`src/crossvet/two_arm.py`](../../../src/crossvet/two_arm.py)): a proposed change is accepted only if every quote is found word for word in the source it names; otherwise the first verdict is held.
-- **Frozen inputs.** Each case carries `source_sha256` (its sources) and `input_sha256` (question and sources), both SHA-256 of JSON with sorted keys and no spaces. Both arms and the key repeat the case ID and `input_sha256`; a changed source, question, ID or order stops the run with exit code 2 before anything is scored.
+- **Arm B** keeps that verdict and adds a reviewer's independent verdict with its own quotes, made from the same input. Crossvet reconciles them in code ([`src/crossvet/two_arm.py`](../../../src/crossvet/two_arm.py)): a proposed change is accepted only if every quote has at least four words (after trimming) and is found word for word in the source it names; otherwise the first verdict is held. An empty, one-character or three-word quote is not evidence.
+- **Frozen inputs.** Each case carries `source_sha256` (its sources) and `input_sha256` (question and sources), both SHA-256 of JSON with sorted keys and no spaces. [`manifest.json`](manifest.json) pins the six case IDs, their order, each `input_sha256` and the answer key's digest (`answers_sha256`). Both arms and the key repeat the case ID and `input_sha256`. A changed source or question, a case ID or order that differs from the manifest or between the files, a changed answer key, or a missing or malformed file stops the run with exit code 2 before anything is scored.
 
 ## Decision table
 

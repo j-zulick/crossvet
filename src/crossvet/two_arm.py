@@ -1,12 +1,14 @@
 """One reviewer or two: a keyless six-case comparison, replayed offline from frozen files.
 
 Arm A is one verdict per case. Arm B adds a second reviewer's independent verdict and evidence, and
-reconciles the two in code: a proposed change is accepted only when every quote the reviewer gives is
-found word for word in the source it names; otherwise the first verdict is held. The verdicts are a
+reconciles the two in code: a proposed change is accepted only when every quote the reviewer gives has
+at least four words and is found word for word in the source it names; otherwise the first verdict is held. The verdicts are a
 scripted fixture (``verdicts.json``), not model answers, so the counts describe this fixture only.
 
-Every case is bound to its input by SHA-256. A case whose input, sources, ID or order differs between
-``cases.json``, ``verdicts.json`` and ``answer_key.json`` stops the run before anything is scored.
+Every case is bound to its input by SHA-256, and ``manifest.json`` pins the case IDs, their order, each
+input digest and the answer key's digest. A case whose input, sources, ID or order differs from the
+manifest or between ``cases.json``, ``verdicts.json`` and ``answer_key.json``, or a file that is missing
+or malformed, stops the run with exit code 2 before anything is scored.
 Nothing here opens a network connection or calls a provider.
 
 Replay: ``python -m crossvet.two_arm docs/benchmarks/2026-12-04-two-arm``
@@ -23,6 +25,7 @@ from typing import Any
 
 DEFAULT_DIR = "docs/benchmarks/2026-12-04-two-arm"
 DECISIONS = ("approve", "revise", "hold")
+MIN_QUOTE_WORDS = 4  # a quote shorter than this (after trimming) is not evidence, so the change is held
 
 
 class FixtureMismatch(ValueError):
@@ -45,7 +48,7 @@ class Outcome:
     reviewer: str
     arm_b: str
     change: str  # none | accepted | held
-    effect: str  # no value | shared miss | justified | harmful | correct hold | wrong hold
+    effect: str  # no value | shared miss | justified | harmful | neutral | correct hold | wrong hold
     a_correct: bool
     b_correct: bool
     a_cites_ok: bool
@@ -53,34 +56,78 @@ class Outcome:
     reason: str
 
 
+def _need(ok: bool, where: str, what: str) -> None:
+    if not ok:
+        raise FixtureMismatch(f"{where}: {what}")
+
+
+def _read(root: Path, name: str) -> dict:
+    try:
+        doc = json.loads((root / name).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise FixtureMismatch(f"cannot read {root / name}: {exc}") from exc
+    _need(isinstance(doc, dict) and isinstance(doc.get("cases"), list), name, "no list of cases")
+    return doc
+
+
+def _strings(value: Any) -> bool:
+    return isinstance(value, list) and all(isinstance(v, str) for v in value)
+
+
+def _check_verdict(where: str, verdict: Any, quotes: bool) -> None:
+    _need(isinstance(verdict, dict), where, "not an object")
+    _need(verdict.get("decision") in DECISIONS, where, f"unknown decision {verdict.get('decision')!r}")
+    _need(_strings(verdict.get("cites")), where, "cites must be a list of source IDs")
+    if quotes:
+        rows = verdict.get("quotes", [])
+        _need(isinstance(rows, list) and all(isinstance(q, dict) and isinstance(q.get("source"), str)
+                                             and isinstance(q.get("text"), str) for q in rows),
+              where, "each quote needs a source and a text")
+
+
 def load(folder: str | Path) -> tuple[list[dict], list[dict], list[dict], dict]:
-    """Read the three frozen files and check that IDs, order and digests agree; raise FixtureMismatch if not."""
+    """Read the frozen files, check their shape, IDs, order and digests against the manifest; raise FixtureMismatch."""
     root = Path(folder)
-    cases_doc = json.loads((root / "cases.json").read_text(encoding="utf-8"))
-    verdicts_doc = json.loads((root / "verdicts.json").read_text(encoding="utf-8"))
-    key_doc = json.loads((root / "answer_key.json").read_text(encoding="utf-8"))
+    manifest = _read(root, "manifest.json")
+    cases_doc, verdicts_doc, key_doc = (_read(root, n) for n in ("cases.json", "verdicts.json", "answer_key.json"))
     cases, verdicts, key = cases_doc["cases"], verdicts_doc["cases"], key_doc["cases"]
-    ids = [c["id"] for c in cases]
-    if len(set(ids)) != len(ids):
-        raise FixtureMismatch(f"case IDs repeat in cases.json: {ids}")
-    for name, rows in (("verdicts.json", verdicts), ("answer_key.json", key)):
-        if [r["id"] for r in rows] != ids:
-            raise FixtureMismatch(f"case IDs in {name} {[r['id'] for r in rows]} do not match cases.json {ids}")
-    for case, verdict, answer in zip(cases, verdicts, key, strict=True):
-        if "answer_key" in case or "decision" in json.dumps(case["input"]):
-            raise FixtureMismatch(f"{case['id']}: the reviewer input carries an answer")
-        sources = digest(case["input"]["sources"])
-        whole = digest(case["input"])
-        if sources != case["source_sha256"]:
-            raise FixtureMismatch(f"{case['id']}: sources hash {sources} != recorded source_sha256 {case['source_sha256']}")
-        for name, recorded in (("cases.json", case["input_sha256"]), ("verdicts.json", verdict["input_sha256"]),
-                               ("answer_key.json", answer["input_sha256"])):
-            if recorded != whole:
-                raise FixtureMismatch(f"{case['id']}: input hash {whole} != input_sha256 in {name} ({recorded})")
-        for who in (verdict["author"], verdict["reviewer"], answer):
-            if who["decision"] not in DECISIONS:
-                raise FixtureMismatch(f"{case['id']}: unknown decision {who['decision']!r}")
+    pinned = manifest["cases"]
+    _need(all(isinstance(p, dict) and {"id", "input_sha256"} <= set(p) for p in pinned), "manifest.json",
+          "each pinned case needs id and input_sha256")
+    ids = [p["id"] for p in pinned]
+    _need(len(set(ids)) == len(ids), "manifest.json", f"case IDs repeat: {ids}")
+    for name, rows in (("cases.json", cases), ("verdicts.json", verdicts), ("answer_key.json", key)):
+        _need(all(isinstance(r, dict) for r in rows), name, "each case must be an object")
+        got = [r.get("id") for r in rows]
+        _need(got == ids, name, f"case IDs {got} do not match the pinned IDs and order in manifest.json {ids}")
+    for pin, case, verdict, answer in zip(pinned, cases, verdicts, key, strict=True):
+        where = case["id"]
+        _need(set(case) == {"id", "input", "source_sha256", "input_sha256"}, f"{where} in cases.json",
+              f"unexpected fields {sorted(case)}: the reviewer input must not carry an answer")
+        inp = case["input"]
+        _need(isinstance(inp, dict) and set(inp) == {"question", "sources"} and isinstance(inp["sources"], list)
+              and all(isinstance(s, dict) and set(s) == {"id", "label", "text"} for s in inp["sources"]),
+              f"{where} in cases.json", "input must be question and sources (id, label, text) only")
+        sources, whole = digest(inp["sources"]), digest(inp)
+        _need(sources == case["source_sha256"], where,
+              f"sources hash {sources} != recorded source_sha256 {case['source_sha256']}")
+        for name, recorded in (("manifest.json", pin["input_sha256"]), ("cases.json", case["input_sha256"]),
+                               ("verdicts.json", verdict.get("input_sha256")),
+                               ("answer_key.json", answer.get("input_sha256"))):
+            _need(recorded == whole, where, f"input hash {whole} != input_sha256 in {name} ({recorded})")
+        _check_verdict(f"{where} author in verdicts.json", verdict.get("author"), quotes=False)
+        _check_verdict(f"{where} reviewer in verdicts.json", verdict.get("reviewer"), quotes=True)
+        _need(answer.get("decision") in DECISIONS and _strings(answer.get("required_source_ids")),
+              f"{where} in answer_key.json", "needs a known decision and required_source_ids")
+    got = digest(key)
+    _need(got == manifest.get("answers_sha256"), "answer_key.json",
+          f"hash {got} != answers_sha256 in manifest.json ({manifest.get('answers_sha256')})")
     return cases, verdicts, key, verdicts_doc
+
+
+def meaningful(quote: str) -> bool:
+    """Return whether a quote is long enough to count as evidence: at least MIN_QUOTE_WORDS words."""
+    return len(quote.split()) >= MIN_QUOTE_WORDS
 
 
 def reconcile(case: dict, author: dict, reviewer: dict) -> tuple[dict, str, str]:
@@ -94,6 +141,8 @@ def reconcile(case: dict, author: dict, reviewer: dict) -> tuple[dict, str, str]
     for quote in quotes:
         if quote["source"] not in texts:
             return author, "held", f"the quote names source {quote['source']!r}, which is not in the input"
+        if not meaningful(quote["text"]):
+            return author, "held", f"a quote is shorter than {MIN_QUOTE_WORDS} words"
         if quote["text"] not in texts[quote["source"]]:
             return author, "held", f"the quote is not in source {quote['source']!r}"
     return reviewer, "accepted", "every quote was found in its source"
