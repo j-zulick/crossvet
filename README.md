@@ -8,10 +8,6 @@
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)](pyproject.toml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-## Who it is for
-
-You already pay for more than one model vendor, and when you want a second opinion you copy the conversation from one vendor's chat into another's by hand. Crossvet keeps one thread: switch the model with `/model NAME` and the next vendor's model answers with the whole conversation, while each answer names its model and its cost. No keys yet? `crossvet demo` replays the recorded run below offline, with no keys and nothing billed, and checks that the second model received the first model's answer, that both answers are priced, and that the spend cap stops a call before it is made.
-
 ## One conversation, two vendors
 
 Start with Claude, switch to an OpenAI model, and the second model answers from the same thread (`crossvet chat`, 2026-11-26, [full run](docs/live-runs/2026-11-26-v3.5.0.md)):
@@ -35,14 +31,12 @@ Shortened: the typed lines sit next to the answers and the `/cost` table is summ
 ## Quick start
 
 ```bash
-uv tool install "git+https://github.com/j-zulick/crossvet@v3.9.0"
+uv tool install "git+https://github.com/j-zulick/crossvet@v3.9.1"
 mkdir -p ~/.config/crossvet && touch ~/.config/crossvet/.env
 crossvet doctor
 ```
 
-Put the keys you have in `~/.config/crossvet/.env`, one per line, for example `ANTHROPIC_API_KEY=...` and `OPENAI_API_KEY=...` ([every variable](.env.example)). `crossvet doctor` is the setup check: it calls no model and needs no key, names each key that is set or missing, and shows where your chat history will be kept (one SQLite file on this computer, `~/.local/share/crossvet/chat.db` unless `CROSSVET_DB` says otherwise). One provider is enough to start; two let you switch vendors. More: [docs/SETUP.md](docs/SETUP.md).
-
-To see the two-vendor handoff before you add a key, run `crossvet demo`. It plays the answers and token counts recorded in the [2026-11-26 run](docs/live-runs/2026-11-26-v3.5.0.md) through Crossvet's own code, labels them as recordings, and ends with seven pass/fail checks. It makes no network call and writes nothing to your history.
+Put the keys you have in `~/.config/crossvet/.env`, one per line, for example `ANTHROPIC_API_KEY=...` and `OPENAI_API_KEY=...` ([every variable](.env.example)). `crossvet doctor` names each key that is set or missing, without calling a model. One provider is enough to start; two let you switch vendors. More: [docs/SETUP.md](docs/SETUP.md).
 
 ### Your first two-model chat
 
@@ -104,7 +98,7 @@ The checks for routing, review and scoring in the same run are listed in the [gu
 
 ## Project layout
 
-About 6,000 lines of Python in 24 modules, with 290 offline tests (some built from replies recorded from the real APIs) and 26 live ones. Three dependencies (httpx, the MCP Python SDK, python-dotenv); Python 3.11 to 3.13.
+About 6,000 lines of Python in 23 modules, with 235 offline tests (some built from replies recorded from the real APIs) and 26 live ones. Three dependencies (httpx, the MCP Python SDK, python-dotenv); Python 3.11 to 3.13.
 
 | File | What it does |
 |---|---|
@@ -120,7 +114,6 @@ About 6,000 lines of Python in 24 modules, with 290 offline tests (some built fr
 | `src/crossvet/lab.py`, `store.py`, `care.py`, `langfuse.py`, `handoff.py` | The lab file and the log; report, dashboard, export, backup; Langfuse sync; Claude Code and Codex handoffs (inside Crossvet or in a Herdr terminal) |
 | `src/crossvet/serpvet.py` | Optional web evidence from SerpVet: search, read, research, quote checks, grounded prompts |
 | `src/crossvet/service.py`, `Dockerfile`, `compose.yaml` | The server at login (launchd, systemd) with an optional weekly job; a container for a server |
-| `src/crossvet/recorded.py` | `crossvet demo`: the recorded two-vendor chat, replayed offline with its checks |
 | `src/crossvet/config.py`, `cli.py` | Settings (names, slots, routes, prices, limits); the `crossvet` command |
 | `integrations/` | The Claude Code plugin, skills for Codex and Hermes, and the weekly job for n8n and Windmill |
 
