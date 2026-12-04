@@ -4,6 +4,9 @@ All notable changes to Crossvet. Versions follow [Semantic Versioning](https://s
 
 ## [Unreleased]
 
+### Fixed
+- `crossvet handoff <agent> <task>` now exits 1 when the handoff it waited for did not finish cleanly (failed, timed out, stopped or lost). It used to exit 0 whatever happened, so a script could not tell a failed handoff from a good one. `handoff status`, `result` and `stop` still exit 0.
+
 ### Docs
 - [docs/live-runs/2026-12-04-herdr-handoff.md](docs/live-runs/2026-12-04-herdr-handoff.md): a real Codex handoff through Crossvet 3.10.0 in a Herdr terminal (read-only sandbox, exit code 0, answer checked), linked from the README and docs/HERDR.md.
 

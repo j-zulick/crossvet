@@ -142,3 +142,21 @@ def test_the_handoff_settings_are_checked(herdr, tmp_path, monkeypatch, capsys):
     assert cli.main(["handoff", "claude-code", "from the command", "--cwd", str(tmp_path)]) == 0
     assert "reviewed: from the command" in capsys.readouterr().out and calls(herdr)[0][0] == "run"
     assert cli.main(["handoff", "stop", "1"]) == 0 and "done" in capsys.readouterr().out
+
+
+def test_a_failed_handoff_from_the_command_line_exits_1(tmp_path, monkeypatch, capsys):
+    """A waited handoff whose agent fails must not report success to the shell (H7b)."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    (bin_dir / "claude").write_text(f"#!{sys.executable}\nimport sys\nprint('could not finish')\nsys.exit(3)\n")
+    (bin_dir / "claude").chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin_dir}:/usr/bin:/bin")
+    monkeypatch.setenv("CROSSVET_DB", str(tmp_path / "chat.db"))
+    settings = tmp_path / "crossvet.toml"
+    settings.write_text('[handoff]\nrunner = "builtin"\n')
+    monkeypatch.setenv("CROSSVET_CONFIG", str(settings))
+    assert cli.main(["handoff", "claude-code", "a task that fails", "--cwd", str(tmp_path)]) == 1
+    out = capsys.readouterr().out
+    assert "failed (exit 3)" in out and "could not finish" in out
+    (bin_dir / "claude").write_text(f"#!{sys.executable}\nprint('fine')\n")
+    assert cli.main(["handoff", "claude-code", "a task that works", "--cwd", str(tmp_path)]) == 0
