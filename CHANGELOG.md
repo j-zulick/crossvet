@@ -4,6 +4,8 @@ All notable changes to Crossvet. Versions follow [Semantic Versioning](https://s
 
 ## [Unreleased]
 
+## [3.10.0] - 2026-12-04
+
 For an evaluator who already uses two vendors: see the handoff without a key, and know where history goes before the first call.
 
 ### Added

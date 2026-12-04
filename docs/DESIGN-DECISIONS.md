@@ -104,4 +104,3 @@ Each entry: the context, the decision, and what it costs.
 **Context.** An evaluator without keys, or without two vendors' keys, can't see the handoff, and a screenshot proves nothing. A mock that skips Crossvet's own code would show nothing either.
 **Decision.** `crossvet demo` replaces only the vendor call. The answers and token counts are copied from a published live run and labeled as a recording on the first line. The thread, prices, `/cost` and the per-call cap are Crossvet's own code, and the recorded models check what they are sent, so the demo fails if the second model doesn't get the first answer or the cap doesn't stop a call. It uses an in-memory log and makes no network call.
 **Cost.** The recording shows one past run; it says nothing about today's models. The answers come from the printed output, not the raw API bytes, so provider parsing isn't exercised (the unit tests' recorded replies cover that).
-
