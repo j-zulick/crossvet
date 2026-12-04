@@ -4,6 +4,11 @@ All notable changes to Crossvet. Versions follow [Semantic Versioning](https://s
 
 ## [Unreleased]
 
+## [3.10.1] - 2026-12-04
+
+### Changed
+- The optional `crossvet[guard]` extra installs PageVet 1.0.4 (was 0.5.0). PageVet 1.0 keeps the Python `guard()` result Crossvet uses (`allowed`, `text`, `findings`, `removed` by channel); the guard tests pass against it.
+
 ## [3.10.0] - 2026-12-04
 
 For an evaluator who already uses two vendors: see the handoff without a key, and know where history goes before the first call.
