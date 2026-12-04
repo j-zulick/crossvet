@@ -5,10 +5,10 @@
 Crossvet installs from GitHub (there is no PyPI package). With [uv](https://docs.astral.sh/uv/):
 
 ```bash
-uv tool install "git+https://github.com/j-zulick/crossvet@v3.9.0"
+uv tool install "git+https://github.com/j-zulick/crossvet@v3.9.1"
 ```
 
-`pip install "git+https://github.com/j-zulick/crossvet@v3.9.0"` works in a virtual environment too. Python 3.11 to 3.13. Three dependencies: httpx, the MCP Python SDK (1.x or 2.x) and python-dotenv.
+`pip install "git+https://github.com/j-zulick/crossvet@v3.9.1"` works in a virtual environment too. Python 3.11 to 3.13. Three dependencies: httpx, the MCP Python SDK (1.x or 2.x) and python-dotenv.
 
 ## Keys
 
@@ -41,8 +41,7 @@ CROSSVET_LIVE=1 uv run pytest tests/live -q -rs   # real API calls with your key
 
 ## If something doesn't work
 
-- `crossvet doctor` names each key that is set or missing, any listed model no key can reach, any model without a price, and the file your chat history is kept in.
-- `crossvet demo` replays a recorded two-vendor chat with no keys and no network, and checks the handoff, the prices and the spend cap. If it passes and your own chat fails, the difference is your keys or settings.
+- `crossvet doctor` names each key that is set or missing, any listed model no key can reach, and any model without a price.
 - "unknown model": write `provider:model`, or a short name from `crossvet models`.
 - A provider that rejected your key or reported a billing or quota problem is not called again until you restart Crossvet.
 - The server listens on this computer only. Another address needs `CROSSVET_TOKEN` (at least 16 characters), sent as `Authorization: Bearer <token>`.
