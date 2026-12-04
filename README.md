@@ -1,6 +1,6 @@
 # Crossvet
 
-**One chat, any model.** Talk to Claude, ChatGPT, Gemini, Grok or a model on your own machine in one conversation, from the chat you already use: a terminal, Hermes, Cursor, Claude Code or Codex. Switch models mid-conversation without losing the thread. Every answer shows which model gave it and what it cost, and spend caps stop a call before it is made.
+**One chat, any model.** Talk to Claude, ChatGPT, Gemini, Grok or a model on your own machine in one conversation, from the chat you already use: a terminal, Hermes, Cursor, Claude Code or Codex. Switch models mid-conversation without losing the thread. Every answer names its model and shows the cost when pricing is available. Unpriced answers show `price unknown`. Spend caps stop a call before it is made.
 
 [![CI](https://github.com/j-zulick/crossvet/actions/workflows/ci.yml/badge.svg)](https://github.com/j-zulick/crossvet/actions/workflows/ci.yml)
 [![CodeQL](https://github.com/j-zulick/crossvet/actions/workflows/codeql.yml/badge.svg)](https://github.com/j-zulick/crossvet/actions/workflows/codeql.yml)
@@ -10,7 +10,7 @@
 
 ## Who it is for
 
-You already pay for more than one model vendor, and when you want a second opinion you copy the conversation from one vendor's chat into another's by hand. Crossvet keeps one thread: switch the model with `/model NAME` and the next vendor's model answers with the whole conversation, while each answer names its model and its cost. No keys yet? `crossvet demo` replays the recorded run below offline, with no keys and nothing billed, and checks that the second model received the first model's answer, that both answers are priced, and that the spend cap stops a call before it is made.
+You already pay for more than one model vendor, and when you want a second opinion you copy the conversation from one vendor's chat into another's by hand. Crossvet keeps one thread: switch the model with `/model NAME` and the next vendor's model answers with the whole conversation, while each answer names its model and shows the cost when available. No keys yet? `crossvet demo` replays the recorded run below offline, with no keys and nothing billed, and checks that the second model received the first model's answer, that both answers are priced, and that the spend cap stops a call before it is made.
 
 ## One conversation, two vendors
 
@@ -70,7 +70,7 @@ To keep the server running, `crossvet service install` starts it at login (launc
 ## What you can count on
 
 - **A named model is never switched.** No routing, no fallback, no silent retries for it. If a call fails, the error names the model and you pick another.
-- **Costs are visible and capped.** Each answer is priced from the vendor's list price (or OpenRouter's reported cost). A daily cap and a per-call worst-case cap stop a call before it is made. A provider that rejects your key or reports a billing problem is not called again until restart.
+- **Costs are visible and capped.** When pricing is available, Crossvet uses the vendor's list price or OpenRouter's reported cost. Otherwise, the answer shows `price unknown`. A daily cap and a per-call worst-case cap stop a call before it is made. A provider that rejects your key or reports a billing problem is not called again until restart.
 - **Agents keep their tools.** Hermes and other agents send tools and tool results, and Crossvet passes them to the model, streamed when the app streams. A request field a vendor has no place for is reported, never dropped silently.
 - **One local log.** Every question and answer from every app goes to one append-only SQLite file on your computer. `crossvet log`, `export`, `backup` and `restore` work on it; `crossvet sync` copies it to Langfuse if you use it.
 
