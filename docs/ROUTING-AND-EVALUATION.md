@@ -63,6 +63,18 @@ Every number comes from a published run with its data, script and date.
 - **Chat benchmark** (28 Sarasota dealer cases, six models, $0.48): [2026-11-25](benchmarks/2026-11-25/README.md).
 - **Review benchmark** (twelve planted bugs in Crossvet's own code): five of six reviewers caught all twelve, GPT-6 Luna for $0.002; Claude Opus described the other two without the required severity, so the checks dropped them ($0.16 in all). [2026-11-26](benchmarks/2026-11-26-review/README.md).
 - **Hard set, three runs** (twelve subtler bugs and six clean changes, $0.64): no reviewer raised a false alarm on a clean change; Claude Haiku and GPT-6.1 Terra caught all twelve bugs in every run, Claude Opus only four, and 15 of the 20 misses were findings the checks dropped (mostly a missing severity) rather than bugs left unseen. [2026-11-27](benchmarks/2026-11-27-review-hard-repeat/README.md).
+- **One reviewer or two** (six fictional editorial cases, scripted verdicts, no keys, $0): a second reviewer's change is kept only when its quotes are found in the named source. Replay with `uv run python -m crossvet.two_arm docs/benchmarks/2026-12-04-two-arm`; a changed case or digest stops it. [2026-12-04](benchmarks/2026-12-04-two-arm/README.md).
+
+  | Case | Key | One verdict | Two, reconciled | Effect |
+  |---|---|---|---|---|
+  | eligible-part | approve | approve | approve | no value |
+  | omitted-condition | revise | approve | revise | justified change |
+  | invited-vs-attended | hold | hold | hold | unsupported change held |
+  | conflicting-price | hold | approve | hold | justified change |
+  | superseded-copy | revise | approve | approve | shared miss |
+  | draft-ready | approve | approve | hold | harmful change |
+
+  Correct: 3 of 6 with one verdict, 4 of 6 with two (12 verdict attempts instead of 6). The counts describe this scripted fixture, not a model; tokens are unknown because nothing was called.
 
 ## Ratings, judging and routing from scores
 
