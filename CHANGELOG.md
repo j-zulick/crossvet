@@ -4,6 +4,19 @@ All notable changes to Crossvet. Versions follow [Semantic Versioning](https://s
 
 ## [Unreleased]
 
+## [3.10.0] - 2026-12-04
+
+For an evaluator who already uses two vendors: see the handoff without a key, and know where history goes before the first call.
+
+### Added
+- `crossvet demo`: replays the recorded two-vendor chat from the [2026-11-26 run](docs/live-runs/2026-11-26-v3.5.0.md) offline, with no keys, no network and nothing billed. The recorded answers and token counts go through Crossvet's own path (thread, prices, `/cost`, the per-call cap), and seven pass/fail checks confirm that the second model was sent the first model's answer, that each answer names its model and has a price, and that the cap stops an Opus request before any call. The output is labeled as a recording. It writes nothing to your history.
+- README "Who it is for": the workflow Crossvet replaces (copying a conversation between vendors' chats by hand) and the reason to switch.
+- CONTRIBUTING "Publishing and releasing": the maintainer release steps proposed in #38, kept out of the README.
+
+### Changed
+- `crossvet doctor` and `crossvet chat` show where chat history is kept (`chat history: <file>`), and doctor points to `crossvet demo` when no key is set.
+- A per-call cap message shows amounts under $0.10 to four decimals, so a $0.0064 estimate no longer prints as "$0.01 … above the $0.01 cap".
+
 ## [3.9.0] - 2026-12-03
 
 Answers and research reports with every quote re-checked against its page, a citation score that feeds routing, and a published web benchmark.

@@ -177,6 +177,7 @@ def cmd_chat(args: argparse.Namespace) -> int:
     thread, messages = new_thread(), []
     last_grounding = None
     print(f"Crossvet {__version__}: talking to {model}. /model NAME switches, /models lists, /cost, /new, /quit.")
+    print(f"History is saved on this computer in {cv.store.path} (crossvet log shows it).")
     while True:
         try:
             line = input("\nyou> ").strip()
@@ -406,16 +407,17 @@ def cmd_doctor(_: argparse.Namespace) -> int:
             print(f"  {model}: no price, so /cost and the per-call cap cannot count it")
     if not any(callable_now(m) for m in cfg.menu()):
         problems += 1
-        print("no listed model can be called: add a key")
+        print("no listed model can be called: add a key (`crossvet demo` replays a recorded two-vendor chat without one)")
     try:
         from crossvet.store import Store
 
         store = Store(cfg.store_path())
-        print(f"log: {cfg.store_path()} ({store.db.execute('SELECT COUNT(*) FROM turns').fetchone()[0]} turns, "
-              f"${store.spent_today():.4f} today)")
+        print(f"chat history: {cfg.store_path()} ({store.db.execute('SELECT COUNT(*) FROM turns').fetchone()[0]} turns, "
+              f"${store.spent_today():.4f} today). Every question and answer from every app is kept there, on this "
+              "computer; CROSSVET_DB moves it")
     except Exception as exc:  # noqa: BLE001 - report any problem opening the log
         problems += 1
-        print(f"log: {exc}")
+        print(f"chat history: {exc}")
     hc_path, hc_version = status.herdr()
     print(f"herdr: {hc_version or hc_path} ({hc_path})" if hc_path else "herdr: hc not found (optional)")
     from crossvet import serpvet
@@ -426,6 +428,13 @@ def cmd_doctor(_: argparse.Namespace) -> int:
         problems += 1
     print("ok" if not problems else f"{problems} problem(s)")
     return 0 if not problems else 1
+
+
+def cmd_demo(_: argparse.Namespace) -> int:
+    """Replay the recorded two-vendor chat through Crossvet's own code, offline, and check each claim."""
+    from crossvet.recorded import run
+
+    return run()
 
 
 def _cv():  # noqa: ANN202 - imported late so --version and doctor stay light
@@ -825,6 +834,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--force", action="store_true")
     p.set_defaults(func=cmd_init)
     sub.add_parser("doctor", help="check keys, settings and the local log").set_defaults(func=cmd_doctor)
+    sub.add_parser("demo", help="replay a recorded two-vendor chat: no keys, no network, nothing billed").set_defaults(
+        func=cmd_demo)
 
     p = sub.add_parser("route", help="which model auto would choose, and why (calls nothing)")
     p.add_argument("-m", "--model", default="auto", help="auto, crossvet/<slot> or crossvet/<goal>")
