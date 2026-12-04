@@ -39,4 +39,4 @@ Each handoff then runs in its own Herdr terminal named `crossvet-ID`. It keeps r
 - Herdr is not a sandbox: an agent in a Herdr terminal has your account's access. Crossvet's caps limit what model calls cost, not what an agent may do to your files.
 - An agent running inside tmux inside Herdr cannot report status; run it directly in a Herdr terminal.
 - The time limit of a Herdr handoff is checked when you ask for its status.
-- Not tested live yet: the status reports and handoffs in a running Herdr (`tests/live/test_herdr_live.py` checks both, without calling a model).
+- Tested live: a real Codex handoff in a Herdr terminal on 2026-12-04 finished with exit code 0 and the right answer ([run](live-runs/2026-12-04-herdr-handoff.md)); `tests/live/test_herdr_live.py` checks the status reports and handoffs without calling a model. Not tested live yet: a blocked handoff taken over in Herdr, and a Claude Code handoff.

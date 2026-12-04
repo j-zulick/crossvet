@@ -100,7 +100,7 @@ With [SerpVet](https://github.com/j-zulick/serpvet) set up (`SERPVET_URL`, `SERP
 - `crossvet serve`, started as its own process, answered `/health` and an HTTP request;
 - a per-call cap and a rejected key stopped calls before they were made; the MCP server listed its 16 tools and answered.
 
-The checks for routing, review and scoring in the same run are listed in the [guide](docs/ROUTING-AND-EVALUATION.md#tested-with-real-api-calls). Not tested live yet: the Hermes, Cursor, Claude Code and Codex apps themselves (and the plugin and skills inside them), scoring over weeks of real traffic, a launchd agent loaded on macOS, the container image, a Herdr handoff with a real Claude Code or Codex session, xAI and local models. Google answered through `crossvet ask`, OpenRouter answered one call, and Hermes chatted through `crossvet serve` ([transcript](docs/live-runs/2026-12-03-hermes.md)).
+The checks for routing, review and scoring in the same run are listed in the [guide](docs/ROUTING-AND-EVALUATION.md#tested-with-real-api-calls). Not tested live yet: the Hermes, Cursor, Claude Code and Codex apps themselves (and the plugin and skills inside them), scoring over weeks of real traffic, a launchd agent loaded on macOS, the container image, a Herdr handoff with a real Claude Code session, xAI and local models. Google answered through `crossvet ask`, OpenRouter answered one call, and Hermes chatted through `crossvet serve` ([transcript](docs/live-runs/2026-12-03-hermes.md)). A Codex handoff ran in a Herdr terminal and returned the right answer ([run](docs/live-runs/2026-12-04-herdr-handoff.md)).
 
 ## Project layout
 

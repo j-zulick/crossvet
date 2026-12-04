@@ -4,6 +4,9 @@ All notable changes to Crossvet. Versions follow [Semantic Versioning](https://s
 
 ## [Unreleased]
 
+### Docs
+- [docs/live-runs/2026-12-04-herdr-handoff.md](docs/live-runs/2026-12-04-herdr-handoff.md): a real Codex handoff through Crossvet 3.10.0 in a Herdr terminal (read-only sandbox, exit code 0, answer checked), linked from the README and docs/HERDR.md.
+
 ## [3.10.1] - 2026-12-04
 
 ### Changed
