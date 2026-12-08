@@ -145,7 +145,7 @@ Hermes and other agents send `tools` and tool results. Crossvet passes the whole
 
 - **Cost of each answer:** the vendor's list price times the tokens (`[prices]`, with a built-in table for the models this project tests, dated in `config.py`), or the cost OpenRouter reports. A model with no price shows "price unknown" and counts as $0 for the daily cap; `crossvet doctor` lists such models.
 - **Daily cap** (`max_usd_per_day`, default $5): once today's logged spend reaches it, calls stop until midnight.
-- **Per-call cap** (`max_usd_per_call`, default $0.50): before each call, the worst case (the request's size plus the full output limit) is priced; a call that could pass the cap is refused before it is made.
+- **Per-call cap** (`max_usd_per_call`, default $0.50): before each call, the worst case (the request's size plus the full output limit, or a relayed request's own `max_tokens`) is priced; a call that could pass the cap is refused before it is made.
 - **Refused keys:** a provider that answers 401, 402, or a quota or billing refusal is not called again until you restart Crossvet.
 - **Limits:** `max_output_tokens` (4,000), `timeout_seconds` (120) for every call, and `max_request_bytes` (2 MB) for the server.
 

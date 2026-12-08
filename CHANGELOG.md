@@ -2,6 +2,14 @@
 
 All notable changes to Crossvet. Versions follow [Semantic Versioning](https://semver.org/). Release notes for each version are in [docs/releases/](docs/releases/).
 
+## [3.11.1] - 2026-12-08
+
+### Fixed
+- The per-call cap prices the output limit a relayed request actually carries. An agent request through the API's relay keeps its own `max_tokens` or `max_completion_tokens` (the larger, if both are set). The cap counted `[limits] max_output_tokens` instead, so a request asking for more output could go to a model above the cap. The request is now sent with exactly the limit the cap priced: a null, zero or non-numeric value is replaced by `[limits] max_output_tokens` instead of being forwarded with no bound. Named and automatic routes, streamed or not.
+
+### Docs
+- The install commands in the README, setup and migration guides target v3.11.1.
+
 ## [3.11.0] - 2026-12-07
 
 ### Added

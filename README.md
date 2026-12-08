@@ -35,13 +35,13 @@ Shortened: the typed lines sit next to the answers and the `/cost` table is summ
 ## Quick start
 
 ```bash
-uv tool install "git+https://github.com/j-zulick/crossvet@v3.11.0"
+uv tool install "git+https://github.com/j-zulick/crossvet@v3.11.1"
 crossvet --version
 crossvet demo
 crossvet claim --schema
 ```
 
-Expect Crossvet 3.11.0, 10 passing demo checks, and the claim input schema. If an older executable is still on your path, see [Setup](docs/SETUP.md#install). Try a saved evidence packet with the [claim examples](docs/CLAIM-DECISIONS.md#try-it). To install the release wheel in its own environment instead, follow [Install the release wheel](docs/SETUP.md#install-the-release-wheel).
+Expect Crossvet 3.11.1, 10 passing demo checks, and the claim input schema. If an older executable is still on your path, see [Setup](docs/SETUP.md#install). Try a saved evidence packet with the [claim examples](docs/CLAIM-DECISIONS.md#try-it). To install the release wheel in its own environment instead, follow [Install the release wheel](docs/SETUP.md#install-the-release-wheel).
 
 ### Configure live providers
 
