@@ -110,6 +110,26 @@ def last_user_text(messages: list[dict[str, Any]]) -> str:
     return next((text_of(m.get("content")) for m in reversed(messages) if m.get("role") == "user"), "")
 
 
+
+def output_limit(cfg: Config, body: dict[str, Any]) -> int:
+    """Return the output limit a relayed request will carry, for the per-call cap.
+
+    The caller's ``max_tokens`` or ``max_completion_tokens`` (the larger, when both are set); with neither, or with
+    no usable value (null, zero, negative or not a number), ``[limits] max_output_tokens``. The relay sends this
+    limit and nothing else, so the per-call cap prices what is sent.
+    """
+    asked = []
+    for key in ("max_tokens", "max_completion_tokens"):
+        value = body.get(key)
+        if value is None or isinstance(value, bool):
+            continue
+        try:
+            asked.append(int(value))
+        except (TypeError, ValueError, OverflowError):
+            continue
+    asked = [n for n in asked if n > 0]
+    return max(asked) if asked else cfg.max_output_tokens
+
 class Crossvet:
     """Ask a named model; guard the call; log the turn."""
 
@@ -131,8 +151,11 @@ class Crossvet:
 
     # --- guards ---
 
-    def check(self, model: str, prompt_text: str) -> None:
-        """Raise before the call when the provider refused the account earlier or a spend cap would be passed."""
+    def check(self, model: str, prompt_text: str, output_tokens: int | None = None) -> None:
+        """Raise before the call when the provider refused the account earlier or a spend cap would be passed.
+
+        ``output_tokens`` is the output limit the request will carry (default ``[limits] max_output_tokens``).
+        """
         provider = providers.split(model)[0]
         if provider in self.refused:
             raise AccountError(f"{provider} refused your key, credit or billing earlier in this run, so {model} is not "
@@ -144,7 +167,7 @@ class Crossvet:
                 raise BudgetExceeded(f"the daily cap is reached: ${spent:.2f} of ${cfg.max_usd_per_day:.2f} "
                                      "([limits] max_usd_per_day)")
         if cfg.max_usd_per_call > 0:
-            worst = cfg.cost(model, estimate_tokens(prompt_text), cfg.max_output_tokens)
+            worst = cfg.cost(model, estimate_tokens(prompt_text), output_tokens or cfg.max_output_tokens)
             if worst is not None and worst > cfg.max_usd_per_call:
                 raise BudgetExceeded(f"{model} could cost up to {usd(worst)} for this request, above the "
                                      f"{usd(cfg.max_usd_per_call)} per-call cap ([limits] max_usd_per_call)")
@@ -259,10 +282,12 @@ class Crossvet:
         """Resolve, guard, set the output limit, and find the kept reasoning for the tool results in the request."""
         model = self.config.resolve(model_name)
         messages = list(body.get("messages") or [])
-        self.check(model, json.dumps(messages) + json.dumps(body.get("tools") or []))
-        sent = dict(body)
-        if "max_tokens" not in sent and "max_completion_tokens" not in sent:
-            sent["max_tokens"] = self.config.max_output_tokens
+        limit = output_limit(self.config, body)
+        self.check(model, json.dumps(messages) + json.dumps(body.get("tools") or []), limit)
+        # the request carries exactly the limit the cap priced, in the caller's own field (relay.py maps it per provider)
+        field = "max_completion_tokens" if "max_completion_tokens" in body else "max_tokens"
+        sent = {k: v for k, v in body.items() if k not in ("max_tokens", "max_completion_tokens")}
+        sent[field] = limit
         call_ids = [str(c.get("id")) for m in messages for c in (m.get("tool_calls") or []) if c.get("id")]
         with self.lock:
             state = self.store.load_state(model, call_ids)
