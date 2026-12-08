@@ -2,9 +2,19 @@
 
 All notable changes to Crossvet. Versions follow [Semantic Versioning](https://semver.org/). Release notes for each version are in [docs/releases/](docs/releases/).
 
-## [Unreleased]
+## [3.11.0] - 2026-12-07
+
+### Added
+- `crossvet claim`: a keyless decision on whether a search claim warrants a page change (`no_change`, `recheck_source`, `review_claim` or `propose_update`), with a reason and the evidence. The MCP tool `decide_claim` returns the same JSON. See [docs/CLAIM-DECISIONS.md](docs/CLAIM-DECISIONS.md).
+  A passage or page sentence that has every claim word but adds a negation, adds a number or time, or reverses the claim's numbers or times is held as `review_claim` (`passage_may_contradict_claim`, `page_may_contradict_claim`), never counted as support.
+- `integrations/t3/`: the MCP settings entry for T3 Code (untested in T3; the same server was checked over MCP stdio).
+- Routing: an optional outside ordering source (`Crossvet.orderer`, for a router-core port) can reorder only the ladder Crossvet's rules built. Its picks outside that ladder are dropped and recorded, and if it fails, Crossvet's own order is kept. A new pre-dispatch gate re-checks the final ladder: every model must be callable, and a private request may only go to the private slot. The rules themselves are unchanged (`routing.by_rules`).
+
+### Fixed
+- A priced cost that rounds to $0.0000 (Haiku's $0.0000274 in the demo) now prints `<$0.0001` in answer footers and `/cost`, so it never reads as free. A true zero still prints `$0.0000`, and a model with no price still prints `price unknown`. `crossvet demo` checks all three (10 checks).
 
 ### Docs
+- The README quick start installs v3.11.0 and runs `crossvet --version`, `crossvet demo` and `crossvet claim --schema` before any provider setup. docs/SETUP.md shows how to check which `crossvet` your shell runs (`type -a crossvet`) and how to install the release wheel in its own environment.
 - [docs/live-runs/2026-12-04-herdr-handoff.md](docs/live-runs/2026-12-04-herdr-handoff.md): a real Codex handoff through Crossvet 3.10.0 in a Herdr terminal (read-only sandbox, exit code 0, answer checked), linked from the README and docs/HERDR.md.
 
 ## [3.10.1] - 2026-12-04

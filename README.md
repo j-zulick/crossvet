@@ -35,14 +35,19 @@ Shortened: the typed lines sit next to the answers and the `/cost` table is summ
 ## Quick start
 
 ```bash
-uv tool install "git+https://github.com/j-zulick/crossvet@v3.10.1"
-mkdir -p ~/.config/crossvet && touch ~/.config/crossvet/.env
-crossvet doctor
+uv tool install "git+https://github.com/j-zulick/crossvet@v3.11.0"
+crossvet --version
+crossvet demo
+crossvet claim --schema
 ```
 
-Put the keys you have in `~/.config/crossvet/.env`, one per line, for example `ANTHROPIC_API_KEY=...` and `OPENAI_API_KEY=...` ([every variable](.env.example)). `crossvet doctor` is the setup check: it calls no model and needs no key, names each key that is set or missing, and shows where your chat history will be kept (one SQLite file on this computer, `~/.local/share/crossvet/chat.db` unless `CROSSVET_DB` says otherwise). One provider is enough to start; two let you switch vendors. More: [docs/SETUP.md](docs/SETUP.md).
+Expect Crossvet 3.11.0, 10 passing demo checks, and the claim input schema. If an older executable is still on your path, see [Setup](docs/SETUP.md#install). Try a saved evidence packet with the [claim examples](docs/CLAIM-DECISIONS.md#try-it). To install the release wheel in its own environment instead, follow [Install the release wheel](docs/SETUP.md#install-the-release-wheel).
 
-To see the two-vendor handoff before you add a key, run `crossvet demo`. It plays the answers and token counts recorded in the [2026-11-26 run](docs/live-runs/2026-11-26-v3.5.0.md) through Crossvet's own code, labels them as recordings, and ends with seven pass/fail checks. It makes no network call and writes nothing to your history.
+### Configure live providers
+
+Create `~/.config/crossvet/.env` and put the keys you have in it, one per line, for example `ANTHROPIC_API_KEY=...` and `OPENAI_API_KEY=...` ([every variable](.env.example)). `crossvet doctor` is the setup check: it calls no model and needs no key, names each key that is set or missing, and shows where your chat history will be kept (one SQLite file on this computer, `~/.local/share/crossvet/chat.db` unless `CROSSVET_DB` says otherwise). One provider is enough to start; two let you switch vendors. More: [docs/SETUP.md](docs/SETUP.md).
+
+The `crossvet demo` in the quick start shows the two-vendor handoff before you add a key. It plays the answers and token counts recorded in the [2026-11-26 run](docs/live-runs/2026-11-26-v3.5.0.md) through Crossvet's own code, labels them as recordings, and ends with ten pass/fail checks (handoff, prices including a tiny positive, a true zero and an unknown price, and the spend cap). It makes no network call and writes nothing to your history.
 
 ### Your first two-model chat
 
@@ -104,7 +109,7 @@ The checks for routing, review and scoring in the same run are listed in the [gu
 
 ## Project layout
 
-About 6,000 lines of Python in 24 modules, with 290 offline tests (some built from replies recorded from the real APIs) and 26 live ones. Three dependencies (httpx, the MCP Python SDK, python-dotenv); Python 3.11 to 3.13.
+About 8,400 lines of Python in 28 modules, with 383 offline tests (some built from replies recorded from the real APIs) and 36 live ones. Three dependencies (httpx, the MCP Python SDK, python-dotenv); Python 3.11 to 3.13.
 
 | File | What it does |
 |---|---|

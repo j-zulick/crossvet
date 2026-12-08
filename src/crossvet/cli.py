@@ -10,6 +10,7 @@
     crossvet bench              the Sarasota used-car benchmark, scored in code
     crossvet replay -m M        past questions on another model, judged blind
     crossvet review --staged    another vendor reviews your change; findings checked in code; --fix, --apply
+    crossvet claim PACKET.json  does a search claim warrant a page change? keyless: no_change, recheck_source, ...
     crossvet research "..."     a SerpVet research job, its quotes re-checked and reviewed by another vendor
     crossvet score run|shadow|calibrate, leaderboard   judge a sample of answers (opt-in); score per model and kind
     crossvet note / notes       notes every app shares;  handoff: a task to Claude Code or Codex
@@ -430,6 +431,29 @@ def cmd_doctor(_: argparse.Namespace) -> int:
     return 0 if not problems else 1
 
 
+def cmd_claim(args: argparse.Namespace) -> int:
+    """Decide whether a search claim warrants a page change. Keyless: no network, no model."""
+    from crossvet import claims
+
+    if args.schema:
+        print(json.dumps(claims.schema(), indent=2))
+        return 0
+    try:
+        packet = claims.load_packet(args.packet) if args.packet else {}
+        if not isinstance(packet, dict):
+            raise claims.PacketError("the packet must be a JSON object")
+        for name in (*claims.REQUIRED, *claims.OPTIONAL):
+            value = getattr(args, name, None)
+            if value is not None:
+                packet[name] = value
+        decision = claims.decide(packet)
+    except claims.PacketError as exc:
+        print(f"crossvet claim: {exc}", file=sys.stderr)
+        return 2
+    print(json.dumps(decision.as_dict(), indent=2) if args.json else claims.render(decision))
+    return 0
+
+
 def cmd_demo(_: argparse.Namespace) -> int:
     """Replay the recorded two-vendor chat through Crossvet's own code, offline, and check each claim."""
     from crossvet.recorded import run
@@ -813,6 +837,14 @@ def build_parser() -> argparse.ArgumentParser:
                         "both/google spend SerpVet's shared Google budget)")
     p.add_argument("text", nargs="*", help="the question (default: standard input)")
     p.set_defaults(func=cmd_ask)
+    p = sub.add_parser("claim", help="does a search claim warrant a page change? keyless; no_change, recheck_source, review_claim or propose_update")
+    p.add_argument("packet", nargs="?", default="", help="a JSON packet (see --schema); - reads stdin; flags override its fields")
+    for name in ("claim", "query", "target_url", "market", "observed_at", "source_url", "passage", "page_text",
+                 "result_url", "source_market", "source_status", "source_text", "as_of", "max_age_days"):
+        p.add_argument("--" + name.replace("_", "-"), dest=name, default=None)
+    p.add_argument("--json", action="store_true", help="the decision, reason and evidence as JSON")
+    p.add_argument("--schema", action="store_true", help="print the packet's JSON Schema")
+    p.set_defaults(func=cmd_claim)
     p = sub.add_parser("research", help="a SerpVet research job, its quotes re-checked and reviewed by another vendor")
     p.add_argument("question", nargs="*", help="the question")
     p.add_argument("--depth", type=int, default=2, choices=(1, 2, 3), help="1 quick, 2 default, 3 thorough")

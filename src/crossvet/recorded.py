@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from crossvet.config import parse
-from crossvet.core import BudgetExceeded, Crossvet
+from crossvet.core import Answer, BudgetExceeded, Crossvet
 from crossvet.providers import Reply, text_of
 from crossvet.store import Store
 
@@ -53,6 +53,7 @@ CAP_MODEL = "anthropic:claude-opus-5-5"
 CAP_USD = 0.005
 MAX_OUTPUT_TOKENS = 300
 CAP_QUESTION = "How many characters is your last title? Number only."
+UNPRICED_MODEL = "ollama:llama3.2"  # not in the model table: nothing is called for it, only its price is looked up
 
 
 class Recorded:
@@ -74,6 +75,11 @@ class Recorded:
         yield step.answer
         yield Reply(text=step.answer, model=model, input_tokens=step.input_tokens, output_tokens=step.output_tokens,
                     seconds=step.seconds)
+
+
+def priced_part(answer: Answer) -> str:
+    """Return the cost part of an answer's footer, as a live answer would print it."""
+    return answer.footer().split(" · ")[2]
 
 
 def run(write=print) -> int:
@@ -108,6 +114,9 @@ def run(write=print) -> int:
             checks.append((f"{step.model} was sent the earlier answer from {STEPS[number - 1].model}",
                            step.must_see in seen))
         checks.append((f"{step.model} has a price, so its cost is counted", answer.cost is not None))
+        if answer.cost is not None and 0 < answer.cost < 0.00005:
+            checks.append((f"{step.model} cost ${answer.cost:.7f} prints <$0.0001, not $0.0000 (free)",
+                           "<$0.0001" in answer.footer() and "$0.0000" not in answer.footer()))
     write("you> /cost")
     write(cv.cost_text(thread=thread, title="This conversation"))
     write("")
@@ -125,6 +134,18 @@ def run(write=print) -> int:
         stopped = True
     checks.append(("the per-call cap stopped the Opus request", stopped))
     checks.append(("no call was made for the stopped request", len(recorded.sent) == calls_before))
+    write("")
+    write(f"Unknown price is not zero (nothing is called): {UNPRICED_MODEL} is not in the model table.")
+    unpriced = Answer(text="", model=UNPRICED_MODEL, thread=thread, cost=cv.config.cost(UNPRICED_MODEL, 1, 1))
+    zero = parse({**settings, "prices": {UNPRICED_MODEL: {"input": 0, "output": 0}}}, "recorded replay")
+    priced = Answer(text="", model=UNPRICED_MODEL, thread=thread, cost=zero.cost(UNPRICED_MODEL, 1, 1))
+    write(f"  no [prices] entry:          {priced_part(unpriced)}")
+    write(f"  [prices] input/output = 0:  {priced_part(priced)}")
+    write("  The per-call cap can bound only a model with a price, and Crossvet never guesses one; add [prices] to cap it.")
+    checks.append((f"{UNPRICED_MODEL} without a price shows 'price unknown', not $0.0000",
+                   unpriced.cost is None and "price unknown" in unpriced.footer() and "$0.0000" not in unpriced.footer()))
+    checks.append((f"{UNPRICED_MODEL} priced at zero shows $0.0000, not 'price unknown'",
+                   priced.cost == 0 and "$0.0000" in priced.footer() and "price unknown" not in priced.footer()))
     write("")
     write("Checks:")
     for name, ok in checks:

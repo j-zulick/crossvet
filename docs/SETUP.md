@@ -5,10 +5,27 @@
 Crossvet installs from GitHub (there is no PyPI package). With [uv](https://docs.astral.sh/uv/):
 
 ```bash
-uv tool install "git+https://github.com/j-zulick/crossvet@v3.10.1"
+uv tool install "git+https://github.com/j-zulick/crossvet@v3.11.0"
 ```
 
-`pip install "git+https://github.com/j-zulick/crossvet@v3.10.1"` works in a virtual environment too. Python 3.11 to 3.13. Three dependencies: httpx, the MCP Python SDK (1.x or 2.x) and python-dotenv.
+`pip install "git+https://github.com/j-zulick/crossvet@v3.11.0"` works in a virtual environment too. Python 3.11 to 3.13. Three dependencies: httpx, the MCP Python SDK (1.x or 2.x) and python-dotenv.
+
+Check `crossvet --version` before running the demo or claim examples. This guide expects 3.11.0. If an older version runs, use `type -a crossvet` to see which executable your shell finds first. Use the intended executable by absolute path or update your shell path.
+
+### Install the release wheel
+
+Each [release](https://github.com/j-zulick/crossvet/releases) has the wheel and source archive attached, and the release page shows each file's SHA-256. Download `crossvet-3.11.0-py3-none-any.whl`, check it with `shasum -a 256` against that value, set `CROSSVET_WHEEL` to its absolute path, then run:
+
+```bash
+review_env="$(mktemp -d)"
+uv venv "$review_env/venv"
+uv pip install --python "$review_env/venv/bin/python" "$CROSSVET_WHEEL"
+"$review_env/venv/bin/crossvet" --version
+"$review_env/venv/bin/crossvet" demo
+"$review_env/venv/bin/crossvet" claim --schema
+```
+
+Expect 3.11.0, 10 passing demo checks, and a JSON input schema. Installing dependencies can require network access. The demo and claim schema need no keys or network. Run a [sample claim packet](CLAIM-DECISIONS.md#try-it) with the same executable.
 
 ## Keys
 

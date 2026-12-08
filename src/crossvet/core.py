@@ -62,7 +62,7 @@ class Answer:
 
     def footer(self) -> str:
         """One line: model, tokens, cost and time (and the slot, when Crossvet chose)."""
-        cost = "price unknown" if self.cost is None else f"${self.cost:.4f}"
+        cost = "price unknown" if self.cost is None else usd4(self.cost)
         note = " · stopped at the output limit" if self.truncated else " · the answer was cut off" if self.stop == "error" else ""
         chose = f" · auto: {self.decision['slot']} slot, /why explains" if self.decision else ""
         web = f" · {len(self.grounding.sources)} web sources" if self.grounding is not None else ""
@@ -74,9 +74,16 @@ Relayer = Callable[[str, dict[str, Any], dict[str, Any]], tuple[dict[str, Any], 
 RelayStreamer = Callable[[str, dict[str, Any], dict[str, Any]], Iterator["dict[str, Any] | Reply"]]
 
 
+def usd4(amount: float) -> str:
+    """Dollars to four decimals; a positive amount that would round to $0.0000 prints as <$0.0001, never as free."""
+    if 0 < amount < 0.00005:
+        return "<$0.0001"
+    return f"${amount:.4f}"
+
+
 def usd(amount: float) -> str:
     """Dollars with cents, or four decimals under ten cents, so a small cap and estimate never print the same."""
-    return f"${amount:.2f}" if amount >= 0.10 else f"${amount:.4f}"
+    return f"${amount:.2f}" if amount >= 0.10 else usd4(amount)
 
 
 def estimate_tokens(text: str) -> int:
@@ -118,6 +125,7 @@ class Crossvet:
         self.relay_streamer: RelayStreamer = relay_streamer or (lambda m, body, state: relay.send_stream(m, body, state))
         self.refused: set[str] = set()  # providers that refused the account in this process
         self.rng = random.Random()  # exploration under [router] use = "scores"; tests seed it
+        self.orderer: routing.Orderer | None = None  # an outside ordering source; it can only reorder the eligible ladder
         self._score_cache: tuple[float, dict[str, Any], bool] | None = None
         self.lock = threading.Lock()
 
@@ -150,7 +158,7 @@ class Crossvet:
         """Choose a model for a request that named auto, a slot or a goal (nothing is called)."""
         board, trusted = self._scores() if self.config.router_use == "scores" else (None, True)
         return routing.decide(self.config, messages, name or "auto", pinned=self.lab.pinned(), store=self.store, author=author,
-                              board=board, trusted=trusted, rng=self.rng)
+                              board=board, trusted=trusted, rng=self.rng, orderer=self.orderer)
 
     def _scores(self) -> tuple[dict[str, Any], bool]:
         """Return the leaderboard and whether the judge is trusted, kept for five minutes."""
@@ -434,9 +442,9 @@ class Crossvet:
         for model, row in rows.items():
             unpriced = f" ({int(row['unpriced'])} without a price)" if row["unpriced"] else ""
             count = int(row["answers"])
-            lines.append(f"  {model:<34} {count:>4} answer{'' if count == 1 else 's'}  ${row['usd']:.4f}{unpriced}")
+            lines.append(f"  {model:<34} {count:>4} answer{'' if count == 1 else 's'}  {usd4(row['usd'])}{unpriced}")
         total = sum(r["usd"] for r in rows.values())
-        lines.append(f"  {'total':<34} {'':>12} ${total:.4f}")
+        lines.append(f"  {'total':<34} {'':>12} {usd4(total)}")
         return "\n".join(lines)
 
     def models_text(self) -> str:
