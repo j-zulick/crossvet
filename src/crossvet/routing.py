@@ -24,6 +24,14 @@ words: ``/why`` shows it, ``crossvet route TEXT`` shows it without calling anyth
 The models after the first form the ladder that escalation climbs (core.py): after an error, an
 empty answer or invalid JSON, the next model is tried. The ladder holds at most ``[router] max_steps``
 models after the first (none with ``escalate = false``).
+
+An outside ordering source (``orderer``, for example a port of BlockRun's router-core) may reorder
+the ladder, but only inside it: Crossvet's rules build the eligible ladder first (:func:`by_rules`), keeps the orderer's picks
+that are in it, records the rest as ``dropped``, and keeps its own order if the orderer fails. Before
+anything is dispatched, :func:`gate` checks the final ladder again (callable, and for a private
+request only the private slot), so no ordering source or fallback can add a model the rules refused.
+Reordering applies to every ladder auto builds, including a pinned route or ``crossvet/cheapest``;
+a model you name yourself is never routed, so no orderer touches it.
 """
 
 from __future__ import annotations
@@ -31,6 +39,7 @@ from __future__ import annotations
 import random
 import re
 import statistics
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -51,6 +60,13 @@ class PrivateRequest(ValueError):
     """A request that looks private has nowhere private to go."""
 
 
+class GateRefused(RuntimeError):
+    """The final ladder holds a model the routing rules do not allow; nothing is dispatched."""
+
+
+Orderer = Callable[[list[str], Task], list[str]]  # eligible ladder and task in, preferred order out
+
+
 @dataclass
 class Decision:
     """Which model answers and why."""
@@ -63,6 +79,7 @@ class Decision:
     reason: str
     ladder: list[str] = field(default_factory=list)  # the models to try, in order (model first)
     wants_json: bool = False
+    dropped: list[str] = field(default_factory=list)  # an orderer's picks outside the eligible ladder, never tried
 
     def explain(self) -> str:
         """Return the decision in one paragraph."""
@@ -72,8 +89,11 @@ class Decision:
 
     def as_dict(self) -> dict[str, Any]:
         """Return the decision as plain data, as it is recorded."""
-        return {"model": self.model, "slot": self.slot, "goal": self.goal, "kind": self.kind,
+        data = {"model": self.model, "slot": self.slot, "goal": self.goal, "kind": self.kind,
                 "difficulty": self.difficulty, "reason": self.reason, "ladder": self.ladder}
+        if self.dropped:
+            data["dropped"] = self.dropped
+        return data
 
 
 def is_auto(name: str | None) -> bool:
@@ -162,10 +182,48 @@ def from_scores(cfg: Config, kind: str, board: dict[str, dict[str, dict[str, flo
     return ranked, why
 
 
-def decide(cfg: Config, messages: list[dict[str, Any]], name: str = "auto", *, pinned: dict[str, str] | None = None,
-           store: Any = None, author: str = "", board: dict[str, Any] | None = None, trusted: bool = True,
-           rng: random.Random | None = None) -> Decision:
-    """Choose the model for a request that named ``auto``, a slot or a goal."""
+def gate(cfg: Config, decision: Decision) -> None:
+    """Raise :class:`GateRefused` unless every model on the ladder is callable and, for the private slot, private."""
+    private = set(cfg.slot_models("private")) if decision.slot == "private" else None
+    for model in decision.ladder:
+        if not callable_now(model):
+            raise GateRefused(f"{model} is on the ladder but cannot be called now; nothing was sent")
+        if private is not None and model not in private:
+            raise GateRefused(f"{model} is not in the private slot, and this request may only go there; nothing was sent")
+
+
+def _apply_orderer(orderer: Orderer, ladder: list[str], task: Task) -> tuple[list[str], list[str], str]:
+    try:
+        proposed = list(dict.fromkeys(m for m in orderer(list(ladder), task) if isinstance(m, str)))
+    except Exception as exc:  # an outside dependency must never decide by failing
+        return ladder, [], f"; the ordering source failed ({type(exc).__name__}), so Crossvet's own order is kept"
+    inside = [m for m in proposed if m in ladder]
+    dropped = [m for m in proposed if m not in ladder]
+    note = f"; the ordering source chose {inside[0]} first" if inside else "; the ordering source chose nothing eligible"
+    if dropped:
+        note += f" and proposed {len(dropped)} model(s) outside the eligible ladder, which were dropped"
+    return inside + [m for m in ladder if m not in inside], dropped, note
+
+
+def decide(cfg: Config, messages: list[dict[str, Any]], name: str = "auto", *, orderer: Orderer | None = None,
+           **rules: Any) -> Decision:
+    """Choose the model for a request that named ``auto``, a slot or a goal, then gate the ladder before dispatch.
+
+    ``rules`` are :func:`by_rules`'s keywords. An ``orderer`` may reorder the ladder the rules built, never extend it.
+    """
+    decision = by_rules(cfg, messages, name, **rules)
+    if orderer is not None:
+        ladder, decision.dropped, note = _apply_orderer(orderer, decision.ladder, classify(
+            next((text_of(m.get("content")) for m in reversed(messages) if m.get("role") == "user"), "")))
+        decision.ladder, decision.model, decision.reason = ladder, ladder[0], decision.reason + note
+    gate(cfg, decision)
+    return decision
+
+
+def by_rules(cfg: Config, messages: list[dict[str, Any]], name: str = "auto", *, pinned: dict[str, str] | None = None,
+             store: Any = None, author: str = "", board: dict[str, Any] | None = None, trusted: bool = True,
+             rng: random.Random | None = None) -> Decision:
+    """Choose the model for a request that named ``auto``, a slot or a goal, by Crossvet's rules alone."""
     low = (name or "auto").strip().lower()
     forced = low.split("/", 1)[1] if low.startswith("crossvet/") else ""
     goal = forced if forced in GOALS else cfg.goal

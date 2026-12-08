@@ -20,6 +20,7 @@ gets a shell. Crossvet chooses a model only in ``ask`` (and when you name auto, 
 
 from __future__ import annotations
 
+import json
 import sys
 from typing import Any
 
@@ -167,7 +168,22 @@ def tools(cv: Crossvet) -> dict[str, Any]:
         """Show score (1-5, from the judge) and cost per model for each kind of task, from your own use."""
         return score.leaderboard_text(cv, days)
 
-    found = {"leaderboard": leaderboard, "review_diff": review_diff, "list_models": list_models, "ask_model": ask_model, "recent_turns": recent_turns, "ask": ask,
+    def decide_claim(packet: str) -> str:
+        """Decide whether a search claim warrants a page change. Keyless: no network, no model, nothing billed.
+
+        ``packet`` is a JSON object with claim, query, target_url, market, observed_at, source_url and passage
+        (optional: page_text, result_url, source_market, source_status, source_text, as_of, max_age_days).
+        Returns JSON: decision (no_change, recheck_source, review_claim or propose_update), reason, detail, evidence.
+        Same code and output as ``crossvet claim --json``.
+        """
+        from crossvet import claims
+
+        try:
+            return json.dumps(claims.decide(json.loads(packet)).as_dict(), indent=2)
+        except (claims.PacketError, json.JSONDecodeError) as exc:
+            return json.dumps({"error": str(exc)})
+
+    found = {"decide_claim": decide_claim, "leaderboard": leaderboard, "review_diff": review_diff, "list_models": list_models, "ask_model": ask_model, "recent_turns": recent_turns, "ask": ask,
              "explain_route": explain_route, "compare_models": compare_models, "challenge": challenge,
              "rate_answer": rate_answer, "save_note": save_note, "search_memory": search_memory,
              "load_context": load_context, "handoff_submit": handoff_submit, "handoff_status": handoff_status,
