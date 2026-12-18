@@ -1,5 +1,7 @@
 # Crossvet
 
+> **Newer version:** Crossvet continues in [j-zulick/crossvet-next](https://github.com/j-zulick/crossvet-next) (1.0.x), which also shows it working with T3 Code and BlockRun's router-core. This repository keeps the 3.x line (latest 3.11.1) and its history; 3.11.1 still installs from here.
+
 **One chat, any model.** Talk to Claude, ChatGPT, Gemini, Grok or a model on your own machine in one conversation, from the chat you already use: a terminal, Hermes, Cursor, Claude Code or Codex. Switch models mid-conversation without losing the thread. Every answer names its model and shows the cost when pricing is available. Unpriced answers show `price unknown`. Spend caps stop a call before it is made.
 
 [![CI](https://github.com/j-zulick/crossvet/actions/workflows/ci.yml/badge.svg)](https://github.com/j-zulick/crossvet/actions/workflows/ci.yml)
